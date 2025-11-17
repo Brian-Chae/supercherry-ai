@@ -1,0 +1,28 @@
+# Supercherry AI 프로젝트 Cursor 설정
+
+## 패키지 관리
+- **백엔드**: Poetry를 사용합니다. 절대 `pip install` 또는 `source venv/bin/activate`를 사용하지 마세요.
+  - 패키지 설치: `poetry install`
+  - 패키지 추가: `poetry add <package>`
+  - 패키지 업데이트: `poetry update <package>`
+  - 패키지 제거: `poetry remove <package>`
+- **프론트엔드**: Yarn을 사용합니다. `npm install` 대신 `yarn add <package>` 또는 `yarn install`을 사용하세요.
+
+## 백엔드 실행 방법
+- 개발 서버 실행: `poetry run uvicorn app.main:app --reload`
+- 테스트 실행: `poetry run pytest`
+- Alembic 마이그레이션: `poetry run alembic upgrade head`
+- Python 스크립트 실행: `poetry run python <script.py>`
+
+## 가상환경
+- 백엔드는 Poetry가 자동으로 관리하는 가상환경을 사용합니다.
+- **절대 사용하지 말 것**: `source venv/bin/activate`, `source .venv/bin/activate`, `pip install`
+- Poetry가 자동으로 올바른 가상환경을 사용합니다.
+- 모든 Python 명령은 `poetry run`을 통해 실행합니다.
+
+## Python 버전
+- 백엔드는 Python 3.12 이상을 사용합니다 (pyproject.toml에 명시됨).
+
+## 언어
+- 모든 응답은 한국어로 작성합니다.
+

@@ -12,4 +12,7 @@ python-dotenv==1.0.0
 python-multipart==0.0.6
 alembic==1.12.1
 pandas>=2.2.0
+pandas-ta>=0.3.14b0
+apscheduler>=3.10.0
+websockets>=12.0
 

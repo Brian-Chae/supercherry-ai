@@ -38,7 +38,37 @@ KIS_APP_KEY=your-app-key
 KIS_APP_SECRET=your-app-secret
 ```
 
+## 데이터베이스 마이그레이션
+
+```bash
+# 마이그레이션 생성 (모델 변경 시)
+alembic revision --autogenerate -m "description"
+
+# 마이그레이션 실행
+alembic upgrade head
+
+# 마이그레이션 되돌리기
+alembic downgrade -1
+```
+
+## 기본 Symbol 초기화
+
+```bash
+# 기본 Symbol 등록 (KODEX200, KODEX 인버스)
+cd backend
+python scripts/init_symbols.py
+```
+
 ## API 문서
 
 서버 실행 후 `http://localhost:8000/docs`에서 Swagger UI를 통해 API 문서를 확인할 수 있습니다.
+
+## Phase 1 Week 1 완료 기능
+
+- ✅ Symbol 및 Candle 데이터 모델
+- ✅ Timeframe 및 SymbolType Enum
+- ✅ KIS API 캔들 데이터 조회
+- ✅ 유연한 캔들 데이터 조회 API (최신 N개, 특정일 기준, 기간 조회)
+- ✅ 배치 데이터 수집기 (APScheduler)
+- ✅ Symbol 관리 API
 
