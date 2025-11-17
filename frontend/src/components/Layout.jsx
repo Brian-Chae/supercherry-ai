@@ -14,6 +14,8 @@ const Layout = ({ children }) => {
   const menuItems = [
     { path: '/dashboard', label: '대시보드', icon: '📊' },
     { path: '/market', label: '현재가', icon: '📈' },
+    { path: '/analysis', label: '시장 분석', icon: '🔍' },
+    { path: '/decisions', label: '판단 히스토리', icon: '🤖' },
     { path: '/order', label: '주문', icon: '💼' },
     { path: '/balance', label: '잔고', icon: '💰' },
     { path: '/data', label: '데이터', icon: '📊' },

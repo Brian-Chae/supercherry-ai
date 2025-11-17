@@ -11,6 +11,8 @@ import Data from './pages/Data';
 import News from './pages/News';
 import System from './pages/System';
 import Settings from './pages/Settings';
+import MarketAnalysis from './pages/MarketAnalysis';
+import DecisionHistory from './pages/DecisionHistory';
 
 const AppRoutes = () => {
   const { user, loading } = useAuth();
@@ -108,6 +110,26 @@ const AppRoutes = () => {
           <ProtectedRoute>
             <Layout>
               <Settings />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/analysis"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <MarketAnalysis />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/decisions"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <DecisionHistory />
             </Layout>
           </ProtectedRoute>
         }
