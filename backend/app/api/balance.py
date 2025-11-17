@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+import logging
 from app.database import get_db
 from app.models.user import User
 from app.models.trading_account import TradingAccount
@@ -7,6 +8,8 @@ from app.models.balance import Balance
 from app.schemas.balance import BalanceResponse
 from app.api.dependencies import get_current_user
 from app.services.kis_api import KISAPIClient
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/balance", tags=["balance"])
 
@@ -35,26 +38,42 @@ def get_balance(
         client = KISAPIClient(trading_account, db)
         result = client.get_balance(trading_account.account_number)
         
+        # KIS API 응답 확인
+        if result.get("rt_cd") != "0":
+            error_msg = result.get("msg1", "Unknown error")
+            logger.error(f"KIS API error: {error_msg}, response: {result}")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"KIS API error: {error_msg}"
+            )
+        
         # 결과를 Balance 모델로 변환하여 저장
         balances = []
         if "output1" in result:
             for item in result["output1"]:
-                balance = Balance(
-                    user_id=current_user.id,
-                    trading_account_id=trading_account_id,
-                    symbol=item.get("pdno", ""),
-                    quantity=int(item.get("hldg_qty", 0)),
-                    average_price=float(item.get("pchs_avg_pric", 0)),
-                    current_price=float(item.get("prpr", 0)) if item.get("prpr") else None,
-                    total_value=float(item.get("evlu_amt", 0)) if item.get("evlu_amt") else None,
-                    profit_loss=float(item.get("evlu_pfls_amt", 0)) if item.get("evlu_pfls_amt") else None,
-                    profit_loss_rate=float(item.get("evlu_pfls_rt", 0)) if item.get("evlu_pfls_rt") else None
-                )
-                balances.append(balance)
+                try:
+                    balance = Balance(
+                        user_id=current_user.id,
+                        trading_account_id=trading_account_id,
+                        symbol=item.get("pdno", ""),
+                        quantity=int(item.get("hldg_qty", 0)) if item.get("hldg_qty") else 0,
+                        average_price=float(item.get("pchs_avg_pric", 0)) if item.get("pchs_avg_pric") else 0.0,
+                        current_price=float(item.get("prpr", 0)) if item.get("prpr") else None,
+                        total_value=float(item.get("evlu_amt", 0)) if item.get("evlu_amt") else None,
+                        profit_loss=float(item.get("evlu_pfls_amt", 0)) if item.get("evlu_pfls_amt") else None,
+                        profit_loss_rate=float(item.get("evlu_pfls_rt", 0)) if item.get("evlu_pfls_rt") else None
+                    )
+                    balances.append(balance)
+                except (ValueError, TypeError) as e:
+                    logger.warning(f"Failed to parse balance item: {item}, error: {e}")
+                    continue
         
         return balances
         
+    except HTTPException:
+        raise
     except Exception as e:
+        logger.exception(f"Failed to get balance: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to get balance: {str(e)}"

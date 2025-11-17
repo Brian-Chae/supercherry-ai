@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import engine, Base
-from app.api import auth, market, order, balance, news, strategy, system, trading_account, kis_test
+from app.api import auth, market, order, balance, news, strategy, system, trading_account, kis_test, symbol, llm, realtime
 import logging
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,9 @@ app.include_router(news.router)
 app.include_router(strategy.router)
 app.include_router(system.router)
 app.include_router(trading_account.router)
+app.include_router(symbol.router)
+app.include_router(llm.router)
+app.include_router(realtime.router)
 app.include_router(kis_test.router)  # KIS API 테스트용
 
 
@@ -49,4 +52,50 @@ def root():
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
+
+
+@app.on_event("startup")
+async def startup_event():
+    """애플리케이션 시작 시 실행"""
+    try:
+        from app.services.batch_collector import get_batch_collector
+        from app.database import SessionLocal
+        from app.services.system_settings_service import SystemSettingsService
+        
+        # DB에서 설정 조회
+        db = SessionLocal()
+        try:
+            settings_service = SystemSettingsService(db)
+            enabled = settings_service.get_data_collection_enabled()
+            
+            if enabled:
+                logger.info("Starting batch collector (enabled in DB settings)...")
+            batch_collector = get_batch_collector()
+            if enabled:
+                batch_collector.start()
+                logger.info("Batch collector started")
+            else:
+                logger.info("Batch collector is disabled in settings")
+        finally:
+            db.close()
+    except ImportError as e:
+        logger.warning(f"Failed to import batch_collector: {e}. Data collection will be disabled.")
+    except Exception as e:
+        logger.warning(f"Failed to start batch collector: {e}. Data collection will be disabled.")
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """애플리케이션 종료 시 실행"""
+    try:
+        from app.services.batch_collector import get_batch_collector
+        logger.info("Stopping batch collector...")
+        batch_collector = get_batch_collector()
+        if batch_collector.is_running:
+            batch_collector.stop()
+            logger.info("Batch collector stopped")
+    except ImportError:
+        pass  # 이미 import되지 않았으므로 무시
+    except Exception as e:
+        logger.warning(f"Error stopping batch collector: {e}")
 
