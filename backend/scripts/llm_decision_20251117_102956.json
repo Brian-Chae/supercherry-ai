@@ -1,0 +1,47 @@
+{
+  "snapshot": {
+    "symbol": "069500",
+    "timeframe": "5m",
+    "timestamp": "2025-11-17 09:49:55.040418+09:00",
+    "price": 112.0,
+    "trend": "SIDEWAYS",
+    "rsi": 97.04778890447201,
+    "ema": 108.57267985164863,
+    "atr": 6.0,
+    "support": [],
+    "resistance": [],
+    "market_structure": {
+      "higher_highs": 0,
+      "higher_lows": 0,
+      "lower_highs": 0,
+      "lower_lows": 0
+    },
+    "order_blocks": [],
+    "fvg_zones": [],
+    "notes": "현재가: 112.00 | 트렌드: SIDEWAYS | RSI 97.0 (과매수) | 가격이 EMA(108.57) 위 3.2%"
+  },
+  "playbooks": {
+    "count": 0,
+    "playbooks": []
+  },
+  "decision": {
+    "action": "FLAT",
+    "confidence": 0.85,
+    "reasoning": "RSI 지표가 97.05로 극심한 과매수 상태를 나타내고 있어 단기적인 가격 조정 또는 하락 반전 가능성이 매우 높습니다. 현재 추세가 명확한 방향성 없이 횡보(SIDEWAYS)하고 있으며, 가격이 20 EMA(108.57)보다 상당히 높은 수준에 있어 매수 진입은 위험 부담이 큽니다. 시장 구조상 뚜렷한 상승 신호(Higher Highs, Higher Lows)가 없어 현재 가격대에서 매수 포지션을 취하는 것은 불리합니다. 따라서 과매수 상태가 해소되고 명확한 방향성이 나타날 때까지 관망하는 것이 바람직합니다.",
+    "entry_price": null,
+    "stop_loss": null,
+    "take_profit": null,
+    "position_size_percent": 0,
+    "risk_reward_ratio": null,
+    "key_factors": [
+      "RSI 97.05 (극심한 과매수 신호)",
+      "횡보(SIDEWAYS) 추세로 방향성 부재",
+      "가격이 단기 이동평균선(EMA 20)과 과도하게 이격"
+    ],
+    "warnings": [
+      "과매수 지표로 인한 급격한 가격 하락 리스크",
+      "뚜렷한 지지/저항선이 없어 변동성 확대 가능성"
+    ]
+  },
+  "analysis": {}
+}

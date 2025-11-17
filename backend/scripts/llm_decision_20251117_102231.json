@@ -1,0 +1,42 @@
+{
+  "snapshot": {
+    "symbol": "069500",
+    "timeframe": "5m",
+    "timestamp": "2025-11-17 09:49:55.040418+09:00",
+    "price": 112.0,
+    "trend": "SIDEWAYS",
+    "rsi": 97.04778890447201,
+    "ema": 108.57267985164863,
+    "atr": 6.0,
+    "support": [],
+    "resistance": [],
+    "market_structure": {
+      "higher_highs": 0,
+      "higher_lows": 0,
+      "lower_highs": 0,
+      "lower_lows": 0
+    },
+    "order_blocks": [],
+    "fvg_zones": [],
+    "notes": "현재가: 112.00 | 트렌드: SIDEWAYS | RSI 97.0 (과매수) | 가격이 EMA(108.57) 위 3.2%"
+  },
+  "playbooks": {
+    "count": 0,
+    "playbooks": []
+  },
+  "decision": {
+    "action": "FLAT",
+    "confidence": 0.0,
+    "reasoning": "LLM 응답 생성 실패",
+    "entry_price": null,
+    "stop_loss": null,
+    "take_profit": null,
+    "position_size_percent": 0,
+    "risk_reward_ratio": null,
+    "key_factors": [],
+    "warnings": [
+      "LLM 응답 생성 실패"
+    ]
+  },
+  "analysis": {}
+}
