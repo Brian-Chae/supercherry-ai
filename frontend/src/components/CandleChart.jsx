@@ -200,20 +200,29 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
     }
     
     // 여전히 찾지 못하면 coordinate를 사용하여 가장 가까운 데이터 찾기
+    let dataIndex = -1;
     if (!data && coordinate && chartData.length > 0) {
       // 차트의 전체 너비를 가정하고 X 좌표를 사용하여 인덱스 계산
       // 이는 근사치이지만 작동할 수 있음
       // 실제 차트 너비를 정확히 알 수 없으므로, 데이터 개수로 나눔
       const chartWidth = 800; // 대략적인 차트 너비 (실제로는 ResponsiveContainer의 너비)
       const barWidth = chartWidth / chartData.length;
-      const index = Math.floor(coordinate.x / barWidth);
-      data = chartData[Math.max(0, Math.min(index, chartData.length - 1))];
+      dataIndex = Math.floor(coordinate.x / barWidth);
+      dataIndex = Math.max(0, Math.min(dataIndex, chartData.length - 1));
+      data = chartData[dataIndex];
+    } else if (data) {
+      // data를 찾았으면 인덱스도 찾기
+      dataIndex = chartData.findIndex(d => d.timestamp === data.timestamp);
     }
     
     if (!data) return null;
     
+    // 해당 인덱스의 Order Block과 FVG 찾기
+    const relatedOB = orderBlockAreas?.find(ob => ob.index === dataIndex);
+    const relatedFVG = fvgAreas?.find(fvg => fvg.index === dataIndex);
+    
     return (
-      <div className="bg-white p-3 border border-gray-300 rounded shadow-lg">
+      <div className="bg-white p-3 border border-gray-300 rounded shadow-lg max-w-xs">
         <p className="font-semibold mb-2">{data.date}</p>
         <div className="space-y-1 text-sm">
           <div className="flex justify-between gap-4">
@@ -238,6 +247,69 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
             <div className="flex justify-between gap-4 border-t pt-1 mt-1">
               <span className="text-gray-500">거래량:</span>
               <span className="font-medium">{data.volume?.toLocaleString()}</span>
+            </div>
+          )}
+          
+          {/* Order Block 정보 */}
+          {relatedOB && (
+            <div className="border-t pt-2 mt-2">
+              <p className="font-semibold text-xs mb-1 text-gray-700">
+                Order Block ({relatedOB.type === 'BULLISH' ? '상승' : '하락'})
+              </p>
+              <div className="space-y-0.5 text-xs">
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-500">상단:</span>
+                  <span className="font-medium">{Math.round(relatedOB.y2).toLocaleString()}원</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-500">하단:</span>
+                  <span className="font-medium">{Math.round(relatedOB.y1).toLocaleString()}원</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-500">상태:</span>
+                  <span className={`font-medium ${relatedOB.filled ? 'text-gray-500' : 'text-green-600'}`}>
+                    {relatedOB.filled ? '채움됨' : '미채움'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+          
+          {/* FVG 정보 */}
+          {relatedFVG && (
+            <div className="border-t pt-2 mt-2">
+              <p className="font-semibold text-xs mb-1 text-purple-700">
+                FVG ({relatedFVG.type === 'BULLISH' ? '상승' : '하락'})
+              </p>
+              <div className="space-y-0.5 text-xs">
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-500">상단:</span>
+                  <span className="font-medium">{Math.round(relatedFVG.y2).toLocaleString()}원</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-500">하단:</span>
+                  <span className="font-medium">{Math.round(relatedFVG.y1).toLocaleString()}원</span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-500">채움 비율:</span>
+                  <span className={`font-medium ${
+                    relatedFVG.fill_ratio === 0 ? 'text-purple-600' : 
+                    relatedFVG.fill_ratio < 1 ? 'text-orange-600' : 
+                    'text-gray-500'
+                  }`}>
+                    {Math.round((relatedFVG.fill_ratio || 0) * 100)}%
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <span className="text-gray-500">상태:</span>
+                  <span className={`font-medium ${
+                    relatedFVG.filled || (relatedFVG.fill_ratio || 0) >= 1 ? 'text-gray-500' : 'text-purple-600'
+                  }`}>
+                    {relatedFVG.filled || (relatedFVG.fill_ratio || 0) >= 1 ? '완전 채움' : 
+                     (relatedFVG.fill_ratio || 0) > 0 ? '부분 채움' : '미채움'}
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </div>
