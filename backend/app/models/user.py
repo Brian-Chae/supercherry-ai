@@ -19,4 +19,5 @@ class User(Base):
     trading_accounts = relationship("TradingAccount", back_populates="user", cascade="all, delete-orphan")
     strategies = relationship("Strategy", back_populates="user", cascade="all, delete-orphan")
     orders = relationship("Order", back_populates="user", cascade="all, delete-orphan")
+    llm_decisions = relationship("LLMDecision", back_populates="user", cascade="all, delete-orphan")
 
