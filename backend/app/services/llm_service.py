@@ -4,7 +4,8 @@ Gemini API를 사용하여 LLM 호출을 처리합니다.
 """
 import logging
 import json
-from typing import Dict, Any, Optional
+import re
+from typing import Dict, Any, Optional, List
 from sqlalchemy.orm import Session
 import google.generativeai as genai
 from app.config import settings
@@ -94,6 +95,263 @@ class LLMService:
             logger.error(f"Failed to update Gemini API key: {e}")
             raise
     
+    def _create_safety_settings(self) -> List[Dict[str, Any]]:
+        """Safety settings 생성 (금융 분석을 위한)
+        
+        모든 카테고리를 BLOCK_NONE으로 설정하여 금융 분석이 차단되지 않도록 함.
+        
+        Returns:
+            Safety settings 리스트
+        """
+        return [
+            {
+                "category": genai.types.HarmCategory.HARM_CATEGORY_HARASSMENT,
+                "threshold": genai.types.HarmBlockThreshold.BLOCK_NONE
+            },
+            {
+                "category": genai.types.HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+                "threshold": genai.types.HarmBlockThreshold.BLOCK_NONE
+            },
+            {
+                "category": genai.types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+                "threshold": genai.types.HarmBlockThreshold.BLOCK_NONE
+            },
+            {
+                "category": genai.types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+                "threshold": genai.types.HarmBlockThreshold.BLOCK_NONE
+            }
+        ]
+    
+    def _handle_api_error(self, error: Exception) -> None:
+        """API 에러 처리 및 적절한 예외 발생
+        
+        Args:
+            error: 발생한 예외
+            
+        Raises:
+            ValueError: 모델을 찾을 수 없거나 인증 실패, 또는 rate limit 초과 시
+        """
+        error_str = str(error)
+        if "404" in error_str:
+            logger.error(f"Model not found (404): {self._model_name}. Please check the model name.")
+            raise ValueError(f"Gemini 모델을 찾을 수 없습니다: {self._model_name}")
+        elif "429" in error_str:
+            logger.error("Rate limit exceeded (429). Please wait before retrying.")
+            raise ValueError("API 호출 한도가 초과되었습니다. 잠시 후 다시 시도해주세요.")
+        elif "401" in error_str or "403" in error_str:
+            logger.error("Authentication failed. Please check your API key.")
+            raise ValueError("API 인증 실패. API 키를 확인해주세요.")
+        else:
+            logger.error(f"Gemini API error: {error}")
+            raise
+    
+    def _parse_finish_reason(self, finish_reason: Any) -> tuple[int, str]:
+        """finish_reason 파싱
+        
+        Args:
+            finish_reason: Gemini API의 finish_reason 값
+            
+        Returns:
+            (finish_reason_value, finish_reason_name) 튜플
+        """
+        try:
+            if finish_reason is None:
+                return (1, "STOP")  # STOP으로 가정
+            elif isinstance(finish_reason, int):
+                return (finish_reason, f"UNKNOWN_{finish_reason}")
+            elif hasattr(finish_reason, 'value'):
+                value = finish_reason.value
+                name = finish_reason.name if hasattr(finish_reason, 'name') else str(finish_reason)
+                return (value, name)
+            else:
+                return (int(finish_reason), str(finish_reason))
+        except (ValueError, TypeError, AttributeError) as e:
+            logger.debug(f"finish_reason 파싱 실패: {e}, finish_reason={finish_reason}")
+            return (1, str(finish_reason) if finish_reason else "STOP")
+    
+    def _handle_finish_reason(self, finish_reason_value: int, finish_reason_name: str, candidate: Any) -> Optional[str]:
+        """finish_reason 처리 및 검증
+        
+        Args:
+            finish_reason_value: finish_reason의 정수 값
+            finish_reason_name: finish_reason의 이름
+            candidate: Gemini API 응답의 candidate 객체
+            
+        Returns:
+            None: 응답이 차단되었거나 문제가 있는 경우
+            "continue": 정상적으로 계속 진행 가능한 경우
+        """
+        if finish_reason_value == 3:  # SAFETY
+            if candidate.safety_ratings:
+                for rating in candidate.safety_ratings:
+                    logger.warning(f"Safety rating blocked: {rating.category} = {rating.probability}")
+            logger.warning("Response was blocked by safety filter")
+            return None
+        elif finish_reason_value == 4:  # RECITATION
+            logger.warning("Response was blocked due to recitation")
+            return None
+        elif finish_reason_value == 2:  # MAX_TOKENS (토큰 제한 도달)
+            logger.debug(f"Response reached max tokens limit: {finish_reason_name}")
+            if not candidate.content or not hasattr(candidate.content, 'parts') or not candidate.content.parts:
+                logger.warning("MAX_TOKENS reached but no content was generated. This may indicate the response was truncated before any content was produced.")
+            return "continue"
+        elif finish_reason_value != 1:  # STOP (1)이 정상
+            logger.warning(f"Unexpected finish_reason: {finish_reason_name} ({finish_reason_value})")
+        
+        return "continue"
+    
+    def _extract_text_from_response(self, response: Any, candidate: Any) -> Optional[str]:
+        """응답에서 텍스트 추출 (여러 방법 시도)
+        
+        Args:
+            response: Gemini API 응답 객체
+            candidate: 응답의 candidate 객체
+            
+        Returns:
+            추출된 텍스트 또는 None
+        """
+        text = None
+        
+        # 방법 1: response.parts 직접 사용 (MAX_TOKENS 상황에서도 작동)
+        try:
+            if hasattr(response, 'parts') and response.parts:
+                text_parts = []
+                for part in response.parts:
+                    if hasattr(part, 'text') and part.text:
+                        text_parts.append(part.text)
+                    elif isinstance(part, str):
+                        text_parts.append(part)
+                
+                if text_parts:
+                    text = "\n".join(text_parts)
+                    logger.debug("Text extracted from response.parts")
+                    if text.strip():
+                        return text.strip()
+        except Exception as e:
+            logger.debug(f"response.parts 접근 실패: {e}")
+        
+        # 방법 2: response.text 직접 사용 (일반적인 경우)
+        try:
+            text = response.text
+            if text and text.strip():
+                logger.debug("Text extracted from response.text")
+                return text.strip()
+        except (AttributeError, Exception) as e:
+            logger.debug(f"response.text 접근 실패: {e}")
+        
+        # 방법 3: candidate.content.parts 사용
+        if not text and candidate.content:
+            text = self._extract_text_from_candidate_content(candidate.content)
+            if text:
+                return text
+        
+        # 방법 4: candidate 자체에서 직접 추출
+        if not text:
+            text = self._extract_text_from_candidate(candidate)
+            if text:
+                return text
+        
+        return text.strip() if text and text.strip() else None
+    
+    def _extract_text_from_candidate_content(self, content: Any) -> Optional[str]:
+        """candidate.content에서 텍스트 추출
+        
+        Args:
+            content: candidate.content 객체
+            
+        Returns:
+            추출된 텍스트 또는 None
+        """
+        try:
+            # parts 속성이 있는 경우
+            if hasattr(content, 'parts') and content.parts:
+                text_parts = []
+                for part in content.parts:
+                    if hasattr(part, 'text') and part.text:
+                        text_parts.append(part.text)
+                
+                if text_parts:
+                    text = "\n".join(text_parts)
+                    logger.debug("Text extracted from candidate.content.parts")
+                    return text
+                else:
+                    logger.warning(f"No text found in content parts. Parts count: {len(content.parts)}")
+            # parts가 없지만 content 자체가 문자열인 경우
+            elif isinstance(content, str):
+                logger.debug("Text extracted from candidate.content (string)")
+                return content
+            # content가 dict 형태인 경우
+            elif isinstance(content, dict):
+                # 다양한 키 시도
+                for key in ['text', 'content', 'parts']:
+                    if key in content:
+                        if isinstance(content[key], str):
+                            logger.debug(f"Text extracted from candidate.content['{key}']")
+                            return content[key]
+                        elif isinstance(content[key], list):
+                            # 리스트인 경우 첫 번째 요소에서 텍스트 추출
+                            for item in content[key]:
+                                if isinstance(item, dict) and 'text' in item:
+                                    logger.debug(f"Text extracted from candidate.content['{key}'][0]['text']")
+                                    return item['text']
+                                elif isinstance(item, str):
+                                    logger.debug(f"Text extracted from candidate.content['{key}'][0]")
+                                    return item
+            else:
+                # content 객체의 속성 확인
+                if hasattr(content, 'text'):
+                    logger.debug("Text extracted from candidate.content.text")
+                    return content.text
+                elif hasattr(content, '__dict__'):
+                    # 객체의 모든 속성 확인
+                    for attr_name in ['text', 'content', 'parts']:
+                        if hasattr(content, attr_name):
+                            attr_value = getattr(content, attr_name)
+                            if isinstance(attr_value, str) and attr_value.strip():
+                                logger.debug(f"Text extracted from candidate.content.{attr_name}")
+                                return attr_value
+                            elif isinstance(attr_value, list) and attr_value:
+                                # 리스트의 첫 번째 요소 확인
+                                first_item = attr_value[0]
+                                if isinstance(first_item, str):
+                                    logger.debug(f"Text extracted from candidate.content.{attr_name}[0]")
+                                    return first_item
+                                elif hasattr(first_item, 'text'):
+                                    logger.debug(f"Text extracted from candidate.content.{attr_name}[0].text")
+                                    return first_item.text
+        except Exception as e:
+            logger.warning(f"Failed to extract text from candidate.content: {e}")
+            logger.debug(f"candidate.content type: {type(content)}")
+            logger.debug(f"candidate.content: {content}")
+        
+        return None
+    
+    def _extract_text_from_candidate(self, candidate: Any) -> Optional[str]:
+        """candidate 자체에서 텍스트 추출
+        
+        Args:
+            candidate: Gemini API 응답의 candidate 객체
+            
+        Returns:
+            추출된 텍스트 또는 None
+        """
+        try:
+            if hasattr(candidate, 'text'):
+                logger.debug("Text extracted from candidate.text")
+                return candidate.text
+            elif hasattr(candidate, '__dict__'):
+                # candidate의 모든 속성 확인
+                for attr_name in ['text', 'content', 'output']:
+                    if hasattr(candidate, attr_name):
+                        attr_value = getattr(candidate, attr_name)
+                        if isinstance(attr_value, str) and attr_value.strip():
+                            logger.debug(f"Text extracted from candidate.{attr_name}")
+                            return attr_value
+        except Exception as e:
+            logger.debug(f"Failed to extract text from candidate: {e}")
+        
+        return None
+    
     def generate(
         self,
         system_prompt: str,
@@ -121,7 +379,6 @@ class LLMService:
             full_prompt = f"{system_prompt}\n\n{user_prompt}"
             
             # max_output_tokens는 최소 256 이상이어야 함 (Gemini 요구사항)
-            # 너무 작으면 응답이 생성되지 않을 수 있음
             effective_max_tokens = max(max_tokens, 256)
             
             generation_config = genai.types.GenerationConfig(
@@ -129,28 +386,10 @@ class LLMService:
                 temperature=temperature
             )
             
-            # Safety settings 조정 (금융 분석을 위한)
-            # 모든 카테고리를 BLOCK_NONE으로 설정하여 금융 분석이 차단되지 않도록 함
-            # 딕셔너리 형식으로 사용 (genai.types.SafetySetting 클래스는 존재하지 않음)
-            safety_settings = [
-                {
-                    "category": genai.types.HarmCategory.HARM_CATEGORY_HARASSMENT,
-                    "threshold": genai.types.HarmBlockThreshold.BLOCK_NONE
-                },
-                {
-                    "category": genai.types.HarmCategory.HARM_CATEGORY_HATE_SPEECH,
-                    "threshold": genai.types.HarmBlockThreshold.BLOCK_NONE
-                },
-                {
-                    "category": genai.types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
-                    "threshold": genai.types.HarmBlockThreshold.BLOCK_NONE
-                },
-                {
-                    "category": genai.types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
-                    "threshold": genai.types.HarmBlockThreshold.BLOCK_NONE
-                }
-            ]
+            # Safety settings 생성
+            safety_settings = self._create_safety_settings()
             
+            # API 호출
             try:
                 response = self.model.generate_content(
                     full_prompt,
@@ -158,19 +397,8 @@ class LLMService:
                     safety_settings=safety_settings
                 )
             except Exception as api_error:
-                error_str = str(api_error)
-                if "404" in error_str:
-                    logger.error(f"Model not found (404): {self._model_name}. Please check the model name.")
-                    raise ValueError(f"Gemini 모델을 찾을 수 없습니다: {self._model_name}")
-                elif "429" in error_str:
-                    logger.error("Rate limit exceeded (429). Please wait before retrying.")
-                    raise ValueError("API 호출 한도가 초과되었습니다. 잠시 후 다시 시도해주세요.")
-                elif "401" in error_str or "403" in error_str:
-                    logger.error("Authentication failed. Please check your API key.")
-                    raise ValueError("API 인증 실패. API 키를 확인해주세요.")
-                else:
-                    logger.error(f"Gemini API error: {api_error}")
-                    raise
+                self._handle_api_error(api_error)
+                return None
             
             # 응답 확인
             if not response.candidates:
@@ -186,192 +414,232 @@ class LLMService:
             
             candidate = response.candidates[0]
             
-            # finish_reason 확인
-            # FinishReason enum: STOP=1, MAX_TOKENS=2, SAFETY=3, RECITATION=4, OTHER=5
-            finish_reason = candidate.finish_reason
+            # finish_reason 파싱 및 처리
+            finish_reason_value, finish_reason_name = self._parse_finish_reason(candidate.finish_reason)
+            should_continue = self._handle_finish_reason(finish_reason_value, finish_reason_name, candidate)
             
-            # finish_reason 처리 (enum이므로 value 속성 사용)
-            try:
-                if finish_reason is None:
-                    finish_reason_value = 1  # STOP으로 가정
-                    finish_reason_name = "STOP"
-                elif isinstance(finish_reason, int):
-                    # 이미 정수인 경우
-                    finish_reason_value = finish_reason
-                    finish_reason_name = f"UNKNOWN_{finish_reason}"
-                elif hasattr(finish_reason, 'value'):
-                    # enum인 경우 value 속성 사용
-                    finish_reason_value = finish_reason.value
-                    finish_reason_name = finish_reason.name if hasattr(finish_reason, 'name') else str(finish_reason)
-                else:
-                    # 기타 경우 정수로 변환 시도
-                    finish_reason_value = int(finish_reason)
-                    finish_reason_name = str(finish_reason)
-            except (ValueError, TypeError, AttributeError) as e:
-                logger.debug(f"finish_reason 파싱 실패: {e}, finish_reason={finish_reason}")
-                finish_reason_value = 1  # 기본값 (STOP)
-                finish_reason_name = str(finish_reason) if finish_reason else "STOP"
-            
-            if finish_reason_value == 3:  # SAFETY
-                # safety_ratings 상세 확인
-                if candidate.safety_ratings:
-                    for rating in candidate.safety_ratings:
-                        logger.warning(f"Safety rating blocked: {rating.category} = {rating.probability}")
-                logger.warning("Response was blocked by safety filter")
+            if should_continue is None:
                 return None
-            elif finish_reason_value == 4:  # RECITATION
-                logger.warning("Response was blocked due to recitation")
-                return None
-            elif finish_reason_value == 2:  # MAX_TOKENS (토큰 제한 도달)
-                logger.debug(f"Response reached max tokens limit: {finish_reason_name}")
-                # MAX_TOKENS의 경우 응답이 생성되었을 수도 있고, 생성되지 않았을 수도 있음
-                # parts가 비어있으면 응답이 생성되지 않은 것으로 간주
-                if not candidate.content or not hasattr(candidate.content, 'parts') or not candidate.content.parts:
-                    logger.warning("MAX_TOKENS reached but no content was generated. This may indicate the response was truncated before any content was produced.")
-                    # 빈 응답이지만 에러로 처리하지 않고 계속 진행 (일부 내용이 있을 수 있음)
-            elif finish_reason_value != 1:  # STOP (1)이 정상
-                logger.warning(f"Unexpected finish_reason: {finish_reason_name} ({finish_reason_value})")
             
-            # 텍스트 추출 - 여러 방법 시도
-            text = None
+            # 텍스트 추출
+            text = self._extract_text_from_response(response, candidate)
             
-            # 방법 1: response.parts 직접 사용 (MAX_TOKENS 상황에서도 작동)
-            try:
-                if hasattr(response, 'parts') and response.parts:
-                    text_parts = []
-                    for part in response.parts:
-                        if hasattr(part, 'text') and part.text:
-                            text_parts.append(part.text)
-                        elif isinstance(part, str):
-                            text_parts.append(part)
-                    
-                    if text_parts:
-                        text = "\n".join(text_parts)
-                        logger.debug("Text extracted from response.parts")
-                        if text.strip():
-                            return text.strip()
-            except Exception as e:
-                logger.debug(f"response.parts 접근 실패: {e}")
+            if text:
+                return text
             
-            # 방법 2: response.text 직접 사용 (일반적인 경우)
-            try:
-                text = response.text
-                if text and text.strip():
-                    logger.debug("Text extracted from response.text")
-                    return text.strip()
-            except (AttributeError, Exception) as e:
-                logger.debug(f"response.text 접근 실패: {e}")
-            
-            # 방법 2: candidate.content.parts 사용
-            if not text and candidate.content:
-                try:
-                    # parts 속성이 있는 경우
-                    if hasattr(candidate.content, 'parts') and candidate.content.parts:
-                        text_parts = []
-                        for part in candidate.content.parts:
-                            if hasattr(part, 'text') and part.text:
-                                text_parts.append(part.text)
-                        
-                        if text_parts:
-                            text = "\n".join(text_parts)
-                            logger.debug("Text extracted from candidate.content.parts")
-                        else:
-                            logger.warning(f"No text found in content parts. Parts count: {len(candidate.content.parts)}")
-                    # parts가 없지만 content 자체가 문자열인 경우
-                    elif isinstance(candidate.content, str):
-                        text = candidate.content
-                        logger.debug("Text extracted from candidate.content (string)")
-                    # content가 dict 형태인 경우
-                    elif isinstance(candidate.content, dict):
-                        # 다양한 키 시도
-                        for key in ['text', 'content', 'parts']:
-                            if key in candidate.content:
-                                if isinstance(candidate.content[key], str):
-                                    text = candidate.content[key]
-                                    logger.debug(f"Text extracted from candidate.content['{key}']")
-                                    break
-                                elif isinstance(candidate.content[key], list):
-                                    # 리스트인 경우 첫 번째 요소에서 텍스트 추출
-                                    for item in candidate.content[key]:
-                                        if isinstance(item, dict) and 'text' in item:
-                                            text = item['text']
-                                            logger.debug(f"Text extracted from candidate.content['{key}'][0]['text']")
-                                            break
-                                        elif isinstance(item, str):
-                                            text = item
-                                            logger.debug(f"Text extracted from candidate.content['{key}'][0]")
-                                            break
-                                    if text:
-                                        break
-                    else:
-                        # content 객체의 속성 확인
-                        if hasattr(candidate.content, 'text'):
-                            text = candidate.content.text
-                            logger.debug("Text extracted from candidate.content.text")
-                        elif hasattr(candidate.content, '__dict__'):
-                            # 객체의 모든 속성 확인
-                            for attr_name in ['text', 'content', 'parts']:
-                                if hasattr(candidate.content, attr_name):
-                                    attr_value = getattr(candidate.content, attr_name)
-                                    if isinstance(attr_value, str) and attr_value.strip():
-                                        text = attr_value
-                                        logger.debug(f"Text extracted from candidate.content.{attr_name}")
-                                        break
-                                    elif isinstance(attr_value, list) and attr_value:
-                                        # 리스트의 첫 번째 요소 확인
-                                        first_item = attr_value[0]
-                                        if isinstance(first_item, str):
-                                            text = first_item
-                                            logger.debug(f"Text extracted from candidate.content.{attr_name}[0]")
-                                            break
-                                        elif hasattr(first_item, 'text'):
-                                            text = first_item.text
-                                            logger.debug(f"Text extracted from candidate.content.{attr_name}[0].text")
-                                            break
-                                    if text:
-                                        break
-                except Exception as e:
-                    logger.warning(f"Failed to extract text from candidate.content: {e}")
-                    logger.debug(f"candidate.content type: {type(candidate.content)}")
-                    logger.debug(f"candidate.content: {candidate.content}")
-            
-            # 방법 3: candidate 자체에서 직접 추출
-            if not text:
-                try:
-                    if hasattr(candidate, 'text'):
-                        text = candidate.text
-                        logger.debug("Text extracted from candidate.text")
-                    elif hasattr(candidate, '__dict__'):
-                        # candidate의 모든 속성 확인
-                        for attr_name in ['text', 'content', 'output']:
-                            if hasattr(candidate, attr_name):
-                                attr_value = getattr(candidate, attr_name)
-                                if isinstance(attr_value, str) and attr_value.strip():
-                                    text = attr_value
-                                    logger.debug(f"Text extracted from candidate.{attr_name}")
-                                    break
-                except Exception as e:
-                    logger.debug(f"Failed to extract text from candidate: {e}")
-            
-            if text and text.strip():
-                return text.strip()
-            
-            # 모든 방법 실패
             # MAX_TOKENS인 경우 특별 처리
             if finish_reason_value == 2:
-                logger.warning(f"MAX_TOKENS reached but could not extract text. This may indicate the response was truncated before any content was produced.")
-                # 빈 문자열 반환 (에러가 아닌 정상적인 상황일 수 있음)
+                logger.warning("MAX_TOKENS reached but could not extract text. This may indicate the response was truncated before any content was produced.")
                 return ""
             
+            # 모든 방법 실패
             logger.error(f"Failed to extract text from response. Candidate: {candidate}")
             logger.error(f"Response type: {type(response)}")
             logger.error(f"Response attributes: {dir(response)}")
             return None
             
+        except ValueError:
+            # _handle_api_error에서 발생한 ValueError는 그대로 전파
+            raise
         except Exception as e:
             logger.error(f"Failed to generate LLM response: {e}")
             import traceback
             logger.debug(traceback.format_exc())
+            return None
+    
+    def _extract_json_from_markdown(self, text: str) -> str:
+        """마크다운 코드 블록에서 JSON 추출
+        
+        Args:
+            text: 마크다운 코드 블록이 포함된 텍스트
+            
+        Returns:
+            추출된 JSON 텍스트
+        """
+        response_text = text.strip()
+        
+        # 마크다운 코드 블록 제거 (여러 패턴 시도)
+        if "```json" in response_text:
+            # ```json ... ``` 패턴 추출
+            json_match = re.search(r'```json\s*(.*?)\s*```', response_text, re.DOTALL)
+            if json_match:
+                response_text = json_match.group(1).strip()
+            else:
+                # ```json으로 시작하는 경우
+                response_text = re.sub(r'^```json\s*', '', response_text, flags=re.MULTILINE)
+                response_text = re.sub(r'\s*```\s*$', '', response_text, flags=re.MULTILINE)
+        elif "```" in response_text:
+            # 일반 ``` ... ``` 패턴 추출
+            json_match = re.search(r'```\s*(.*?)\s*```', response_text, re.DOTALL)
+            if json_match:
+                response_text = json_match.group(1).strip()
+            else:
+                # ```로 시작/끝나는 경우
+                response_text = re.sub(r'^```\s*', '', response_text, flags=re.MULTILINE)
+                response_text = re.sub(r'\s*```\s*$', '', response_text, flags=re.MULTILINE)
+        
+        return response_text.strip()
+    
+    def _extract_balanced_json_object(self, text: str) -> str:
+        """중괄호 균형을 맞춰서 JSON 객체 추출
+        
+        Args:
+            text: JSON이 포함된 텍스트
+            
+        Returns:
+            균형잡힌 JSON 객체 문자열
+        """
+        # JSON 객체 시작/끝 찾기 (중괄호로 감싸진 부분만 추출)
+        first_brace = text.find('{')
+        if first_brace == -1:
+            return text
+        
+        # 첫 번째 { 부터 시작하여 균형잡힌 중괄호 찾기
+        brace_count = 0
+        last_brace = -1
+        for i in range(first_brace, len(text)):
+            if text[i] == '{':
+                brace_count += 1
+            elif text[i] == '}':
+                brace_count -= 1
+                if brace_count == 0:
+                    last_brace = i
+                    break
+        
+        if last_brace != -1:
+            return text[first_brace:last_brace + 1]
+        else:
+            # 중괄호가 닫히지 않은 경우, 마지막 } 찾기
+            last_brace = text.rfind('}')
+            if last_brace != -1:
+                return text[first_brace:last_brace + 1]
+        
+        return text
+    
+    def _extract_json_objects_by_balance(self, text: str) -> List[str]:
+        """중괄호 균형을 맞춰서 여러 JSON 객체 추출
+        
+        Args:
+            text: JSON이 포함된 텍스트
+            
+        Returns:
+            추출된 JSON 객체 문자열 리스트
+        """
+        objects = []
+        i = 0
+        while i < len(text):
+            if text[i] == '{':
+                start = i
+                brace_count = 0
+                in_string = False
+                escape_next = False
+                
+                for j in range(i, len(text)):
+                    if escape_next:
+                        escape_next = False
+                        continue
+                    
+                    if text[j] == '\\':
+                        escape_next = True
+                        continue
+                    
+                    if text[j] == '"' and not escape_next:
+                        in_string = not in_string
+                        continue
+                    
+                    if not in_string:
+                        if text[j] == '{':
+                            brace_count += 1
+                        elif text[j] == '}':
+                            brace_count -= 1
+                            if brace_count == 0:
+                                objects.append(text[start:j+1])
+                                i = j + 1
+                                break
+                else:
+                    # 루프가 break 없이 끝난 경우 (중괄호가 닫히지 않음)
+                    i += 1
+            else:
+                i += 1
+        return objects
+    
+    def _recover_json(self, response_text: str, error: json.JSONDecodeError) -> Optional[Dict[str, Any]]:
+        """JSON 파싱 실패 시 복구 시도
+        
+        Args:
+            response_text: 파싱하려는 텍스트
+            error: 발생한 JSONDecodeError
+            
+        Returns:
+            복구된 JSON 딕셔너리 또는 None
+        """
+        # 에러 위치 주변 텍스트 확인
+        error_pos = getattr(error, 'pos', None)
+        if error_pos:
+            start = max(0, error_pos - 100)
+            end = min(len(response_text), error_pos + 100)
+            logger.debug(f"Error context: ...{response_text[start:end]}...")
+        
+        # 중괄호 균형을 맞춰서 JSON 객체 추출
+        json_candidates = self._extract_json_objects_by_balance(response_text)
+        if json_candidates:
+            # 가장 긴 JSON 객체 시도
+            for json_candidate in sorted(json_candidates, key=len, reverse=True):
+                try:
+                    parsed = json.loads(json_candidate)
+                    logger.info(f"JSON 복구 성공: 중괄호 균형 방식 사용 (원본 길이: {len(response_text)}, 복구된 길이: {len(json_candidate)})")
+                    return parsed
+                except json.JSONDecodeError:
+                    continue
+        
+        # 에러 위치 이전까지만 파싱 시도 (부분 JSON)
+        if error_pos and error_pos > 0:
+            try:
+                partial_text = response_text[:error_pos]
+                last_brace = partial_text.rfind('}')
+                if last_brace > 0:
+                    first_brace = partial_text.rfind('{', 0, last_brace)
+                    if first_brace >= 0:
+                        partial_json = partial_text[first_brace:last_brace+1]
+                        parsed = json.loads(partial_json)
+                        logger.warning(f"부분 JSON 복구 성공: 에러 위치 이전까지 파싱 (길이: {len(partial_json)})")
+                        return parsed
+            except Exception:
+                pass
+        
+        return None
+    
+    def _parse_json_response(self, response_text: str) -> Optional[Dict[str, Any]]:
+        """JSON 응답 파싱
+        
+        Args:
+            response_text: 파싱할 텍스트
+            
+        Returns:
+            파싱된 JSON 딕셔너리 또는 None
+        """
+        # 마크다운 코드 블록 제거
+        cleaned_text = self._extract_json_from_markdown(response_text)
+        
+        # 중괄호 균형을 맞춰서 JSON 객체 추출
+        json_text = self._extract_balanced_json_object(cleaned_text)
+        
+        # JSON 파싱 시도
+        try:
+            parsed_json = json.loads(json_text)
+            logger.debug(f"JSON 파싱 성공: {len(json_text)} 문자")
+            return parsed_json
+        except json.JSONDecodeError as e:
+            logger.warning(f"JSON 파싱 실패 (복구 시도 중): {e}")
+            logger.debug(f"Error position: line {e.lineno if hasattr(e, 'lineno') else 'N/A'}, column {e.colno if hasattr(e, 'colno') else 'N/A'}")
+            
+            # 복구 시도
+            recovered = self._recover_json(response_text, e)
+            if recovered:
+                return recovered
+            
+            logger.error("JSON 파싱 완전 실패: 복구 불가능")
+            logger.debug(f"Response text (first 2000 chars): {response_text[:2000]}")
             return None
     
     def generate_json(
@@ -403,20 +671,4 @@ class LLMService:
             logger.warning("LLM generated empty or no text. Cannot parse JSON.")
             return None
         
-        # JSON 파싱 시도
-        try:
-            # 응답에서 JSON 부분만 추출 (마크다운 코드 블록 제거)
-            response_text = response.strip()
-            if response_text.startswith("```json"):
-                response_text = response_text[7:]  # ```json 제거
-            if response_text.startswith("```"):
-                response_text = response_text[3:]  # ``` 제거
-            if response_text.endswith("```"):
-                response_text = response_text[:-3]  # ``` 제거
-            response_text = response_text.strip()
-            
-            return json.loads(response_text)
-        except json.JSONDecodeError as e:
-            logger.error(f"Failed to parse JSON response: {e}")
-            logger.debug(f"Response text: {response[:500]}")  # 처음 500자만 로그
-            return None
+        return self._parse_json_response(response)

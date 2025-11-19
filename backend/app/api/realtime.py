@@ -67,10 +67,14 @@ async def websocket_endpoint(websocket: WebSocket):
                 })
             except Exception as e:
                 logger.error(f"WebSocket 메시지 처리 에러: {e}", exc_info=True)
-                await websocket.send_json({
-                    "type": "error",
-                    "message": str(e)
-                })
+                try:
+                    await websocket.send_json({
+                        "type": "error",
+                        "message": str(e)
+                    })
+                except Exception:
+                    # WebSocket이 이미 닫힌 경우 무시
+                    pass
                 
     except WebSocketDisconnect:
         await realtime_service.disconnect(websocket)

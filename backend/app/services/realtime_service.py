@@ -58,72 +58,70 @@ class RealtimeService:
     
     async def _fetch_price(self, symbol: str) -> Optional[Dict]:
         """KIS API를 통해 현재가 조회"""
+        db = SessionLocal()
         try:
-            db = SessionLocal()
-            try:
-                # 활성 계정 조회
-                account = db.query(TradingAccount).filter(
-                    TradingAccount.is_active == True
-                ).first()
-                
-                if not account:
-                    logger.warning("활성 거래 계정이 없습니다.")
-                    return None
-                
-                # KIS API 클라이언트 생성
-                client = KISAPIClient(account, db)
-                
-                # 현재가 조회 (ETF는 보통 주식 시장 코드 "J" 사용)
-                result = client.get_current_price(symbol, market_code="J")
-                
-                if result.get("rt_cd") != "0":
-                    error_msg = result.get("msg1", "Unknown error")
-                    logger.warning(f"KIS API 에러 ({symbol}): {error_msg}")
-                    return None
-                
-                # 응답 파싱 (KIS API 응답 형식에 맞게)
-                output = result.get("output", {})
-                
-                # 가격 데이터 파싱 (문자열을 숫자로 변환)
-                def safe_float(value, default=None):
-                    if value is None or value == "":
-                        return default
-                    try:
-                        return float(value)
-                    except (ValueError, TypeError):
-                        return default
-                
-                def safe_int(value, default=None):
-                    if value is None or value == "":
-                        return default
-                    try:
-                        return int(value)
-                    except (ValueError, TypeError):
-                        return default
-                
-                price_data = {
-                    "symbol": symbol,
-                    "current_price": safe_float(output.get("stck_prpr")),
-                    "change": safe_float(output.get("prdy_vrss")),
-                    "change_rate": safe_float(output.get("prdy_ctrt")),  # 전일대비율
-                    "volume": safe_int(output.get("acml_vol")),
-                    "high": safe_float(output.get("stck_hgpr")),
-                    "low": safe_float(output.get("stck_lwpr")),
-                    "open": safe_float(output.get("stck_oprc")),
-                    "timestamp": datetime.now().isoformat(),
-                }
-                
-                # 캐시 업데이트
-                self.price_cache[symbol] = price_data
-                
-                return price_data
-                
-            finally:
-                db.close()
-                
+            # 활성 계정 조회
+            account = db.query(TradingAccount).filter(
+                TradingAccount.is_active == True
+            ).first()
+
+            if not account:
+                logger.warning("활성 거래 계정이 없습니다.")
+                return None
+
+            # KIS API 클라이언트 생성
+            client = KISAPIClient(account, db)
+
+            # 현재가 조회 (ETF는 보통 주식 시장 코드 "J" 사용)
+            result = client.get_current_price(symbol, market_code="J")
+
+            if result.get("rt_cd") != "0":
+                error_msg = result.get("msg1", "Unknown error")
+                logger.warning(f"KIS API 에러 ({symbol}): {error_msg}")
+                return None
+
+            # 응답 파싱 (KIS API 응답 형식에 맞게)
+            output = result.get("output", {})
+
+            # 가격 데이터 파싱 (문자열을 숫자로 변환)
+            def safe_float(value, default=None):
+                if value is None or value == "":
+                    return default
+                try:
+                    return float(value)
+                except (ValueError, TypeError):
+                    return default
+
+            def safe_int(value, default=None):
+                if value is None or value == "":
+                    return default
+                try:
+                    return int(value)
+                except (ValueError, TypeError):
+                    return default
+
+            price_data = {
+                "symbol": symbol,
+                "current_price": safe_float(output.get("stck_prpr")),
+                "change": safe_float(output.get("prdy_vrss")),
+                "change_rate": safe_float(output.get("prdy_ctrt")),  # 전일대비율
+                "volume": safe_int(output.get("acml_vol")),
+                "high": safe_float(output.get("stck_hgpr")),
+                "low": safe_float(output.get("stck_lwpr")),
+                "open": safe_float(output.get("stck_oprc")),
+                "timestamp": datetime.now().isoformat(),
+            }
+
+            # 캐시 업데이트
+            self.price_cache[symbol] = price_data
+
+            return price_data
+
         except Exception as e:
             logger.error(f"가격 조회 실패 ({symbol}): {e}", exc_info=True)
             return None
+        finally:
+            db.close()
     
     async def _broadcast_price_update(self, price_data: Dict):
         """가격 업데이트를 모든 연결된 클라이언트에 브로드캐스트"""
