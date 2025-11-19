@@ -223,15 +223,29 @@ class MarketStructure:
         
         # 시간순으로 정렬
         candles = list(reversed(candles))
+        
+        # 시간 기반 필터링: 유효 기간 내의 캔들만 사용
         config = self._get_analysis_config(timeframe)
+        validity_candles = config.get("validity_candles")
+        if validity_candles is not None and len(candles) > validity_candles:
+            candles = candles[-validity_candles:]
+        
         lookback = config.get("lookback", 5)
         swing_points = self.identify_swing_points(candles, lookback=lookback)
         
-        # HH/HL/LH/LL 카운트
-        higher_highs = sum(1 for sp in swing_points if sp["type"] == "high" and sp["is_higher"])
-        higher_lows = sum(1 for sp in swing_points if sp["type"] == "low" and not sp["is_lower"])
-        lower_highs = sum(1 for sp in swing_points if sp["type"] == "high" and not sp["is_higher"])
-        lower_lows = sum(1 for sp in swing_points if sp["type"] == "low" and sp["is_lower"])
+        # 시간 기반 필터링: 유효 기간 내의 스윙 포인트만 사용
+        swing_points_filtered = self._filter_by_validity(
+            swing_points,
+            candles,
+            timeframe,
+            timestamp_key="timestamp"
+        )
+        
+        # HH/HL/LH/LL 카운트 (필터링된 스윙 포인트 기준)
+        higher_highs = sum(1 for sp in swing_points_filtered if sp["type"] == "high" and sp["is_higher"])
+        higher_lows = sum(1 for sp in swing_points_filtered if sp["type"] == "low" and not sp["is_lower"])
+        lower_highs = sum(1 for sp in swing_points_filtered if sp["type"] == "high" and not sp["is_higher"])
+        lower_lows = sum(1 for sp in swing_points_filtered if sp["type"] == "low" and sp["is_lower"])
         
         # 트렌드 판단
         if higher_highs > lower_highs and higher_lows > lower_lows:
@@ -243,7 +257,7 @@ class MarketStructure:
         
         return {
             "trend": trend,
-            "swing_points": swing_points[-10:],  # 최근 10개만
+            "swing_points": swing_points_filtered,  # 필터링된 모든 스윙 포인트 반환
             "higher_highs": higher_highs,
             "higher_lows": higher_lows,
             "lower_highs": lower_highs,

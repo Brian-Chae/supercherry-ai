@@ -75,6 +75,14 @@ class SnapshotGenerator:
             limit=limit
         )
         
+        # EMA 시리즈 계산 (20, 50, 200)
+        ema_series = self.technical_indicators.calculate_ema_series(
+            symbol_id,
+            timeframe,
+            periods=[20, 50, 200],
+            limit=limit
+        )
+        
         # 시장 구조 분석
         trend_data = self.market_structure.identify_trend(symbol_id, timeframe, limit=limit)
         sr = self.market_structure.find_support_resistance(symbol_id, timeframe, limit=limit)
@@ -157,6 +165,7 @@ class SnapshotGenerator:
             "rsi": filter_nan(indicators.get("rsi")),
             "ema": filter_nan(indicators.get("ema")),
             "atr": filter_nan(indicators.get("atr")),
+            "ema_series": ema_series,  # EMA 시리즈 추가 (ema_20, ema_50, ema_200)
             "support": support_filtered,  # 최대 5개
             "resistance": resistance_filtered,  # 최대 5개
             "market_structure": {
