@@ -16,7 +16,7 @@ import {
   ResponsiveContainer,
   ReferenceArea,
   ReferenceLine,
-  Customized
+  Scatter
 } from 'recharts';
 
 // 날짜 포맷 함수 (컴포넌트 외부로 이동하여 재생성 방지)
@@ -39,105 +39,20 @@ const formatDate = (date, tf) => {
   }
 };
 
-const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, height = 800, orderBlocks = [], fvgZones = [], support = [], resistance = [], swingPoints = [] }) => {
-  // 높이 분할: 캔들 차트 40%, 거래량 차트 20%, RSI 차트 40% (전체 높이를 2배로 증가)
-  const candleHeight = showVolume || showRSI ? Math.floor(height * 0.4) : height;
+const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, showMACD = true, height = 800, orderBlocks = [], fvgZones = [], support = [], resistance = [], swingPoints = [] }) => {
+  // 높이 분할: 캔들 차트 40%, 거래량 차트 20%, RSI 차트 20%, MACD 차트 20%
+  const candleHeight = showVolume || showRSI || showMACD ? Math.floor(height * 0.4) : height;
   const volumeHeight = showVolume ? Math.floor(height * 0.2) : 0;
-  const rsiHeight = showRSI ? Math.floor(height * 0.4) : 0;
-
-  // RSI 계산 함수 (기간: 14)
-  const calculateRSI = (prices, period = 14) => {
-    if (prices.length < period + 1) return null;
-    
-    const changes = [];
-    for (let i = 1; i < prices.length; i++) {
-      changes.push(prices[i] - prices[i - 1]);
-    }
-    
-    const rsiValues = [];
-    let avgGain = 0;
-    let avgLoss = 0;
-    
-    // 초기 평균 계산 (첫 period개)
-    for (let i = 0; i < period; i++) {
-      if (changes[i] > 0) {
-        avgGain += changes[i];
-      } else {
-        avgLoss += Math.abs(changes[i]);
-      }
-    }
-    avgGain /= period;
-    avgLoss /= period;
-    
-    // 첫 RSI 값
-    if (avgLoss === 0) {
-      rsiValues.push(100);
-    } else {
-      const rs = avgGain / avgLoss;
-      rsiValues.push(100 - (100 / (1 + rs)));
-    }
-    
-    // 나머지 RSI 값 계산 (Wilder's smoothing)
-    for (let i = period; i < changes.length; i++) {
-      const gain = changes[i] > 0 ? changes[i] : 0;
-      const loss = changes[i] < 0 ? Math.abs(changes[i]) : 0;
-      
-      avgGain = (avgGain * (period - 1) + gain) / period;
-      avgLoss = (avgLoss * (period - 1) + loss) / period;
-      
-      if (avgLoss === 0) {
-        rsiValues.push(100);
-      } else {
-        const rs = avgGain / avgLoss;
-        rsiValues.push(100 - (100 / (1 + rs)));
-      }
-    }
-    
-    return rsiValues;
-  };
-
-  // RSI Signal 계산 함수 (RSI의 이동평균, 기간: 6)
-  const calculateRSISignal = (rsiValues, signalPeriod = 6) => {
-    if (!rsiValues || rsiValues.length < signalPeriod) return null;
-    
-    const signalValues = [];
-    
-    // 첫 signalPeriod개는 이동평균 계산 불가
-    for (let i = 0; i < signalPeriod - 1; i++) {
-      signalValues.push(null);
-    }
-    
-    // 이동평균 계산
-    for (let i = signalPeriod - 1; i < rsiValues.length; i++) {
-      let sum = 0;
-      for (let j = i - signalPeriod + 1; j <= i; j++) {
-        sum += rsiValues[j];
-      }
-      signalValues.push(sum / signalPeriod);
-    }
-    
-    return signalValues;
-  };
+  const rsiHeight = showRSI ? Math.floor(height * 0.2) : 0;
+  const macdHeight = showMACD ? Math.floor(height * 0.2) : 0;
 
   // 캔들 데이터를 차트 형식으로 변환
   const chartData = useMemo(() => {
     if (!candles || candles.length === 0) return [];
-
-    const closes = candles.map(c => parseFloat(c.close));
-    const rsiValues = calculateRSI(closes, 14); // RSI 기간: 14
-    const rsiSignalValues = rsiValues ? calculateRSISignal(rsiValues, 6) : null; // Signal 기간: 6
     
-    return candles.map((candle, index) => {
+    const mapped = candles.map((candle, index) => {
       const date = new Date(candle.timestamp);
       const dateStr = formatDate(date, timeframe);
-      
-      // RSI 값 (첫 14개는 null, rsiValues는 changes.length - 14 + 1개)
-      // rsiValues[0]은 candles[14]에 해당
-      const rsi = rsiValues && index >= 14 ? rsiValues[index - 14] : null;
-      
-      // RSI Signal 값 (RSI가 있어야 하고, signalPeriod(6)개 이상의 RSI 값이 있어야 함)
-      // rsiSignalValues[0]은 rsiValues[5]에 해당하므로, candles[14+5] = candles[19]부터
-      const rsiSignal = rsiSignalValues && rsi && index >= 19 ? rsiSignalValues[index - 19] : null;
       
       // 거래량 변화 계산 (이전 캔들과 비교)
       const currentVolume = parseFloat(candle.volume);
@@ -153,8 +68,18 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
         low: candle.low,
         close: candle.close,
         volume: candle.volume,
-        rsi: rsi,
-        rsiSignal: rsiSignal, // RSI Signal 추가
+        // DB에서 받은 기술 지표 값 직접 사용
+        rsi: candle.rsi_14 || null,
+        ema10: candle.ema_10 || null,
+        ema20: candle.ema_20 || null,
+        ema50: candle.ema_50 || null,
+        atr: candle.atr_14 || null,
+        macdLine: candle.macd_line || null,
+        macdSignal: candle.macd_signal || null,
+        macdHistogram: candle.macd_histogram || null,
+        bbUpper: candle.bb_upper || null,
+        bbMiddle: candle.bb_middle || null,
+        bbLower: candle.bb_lower || null,
         // 캔들스틱을 위한 계산
         bodyTop: Math.max(candle.open, candle.close),
         bodyBottom: Math.min(candle.open, candle.close),
@@ -165,20 +90,32 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
         volumeChange: volumeChange,
       };
     });
+    
+    return mapped;
   }, [candles, timeframe]);
 
-  // 가격 범위 계산
+  // 가격 범위 계산 (5% padding 적용, EMA 및 볼린저밴드 값도 포함)
   const priceRange = useMemo(() => {
     if (chartData.length === 0) return { min: 0, max: 100 };
     
-    const prices = chartData.flatMap(d => [d.high, d.low]);
-    const min = Math.min(...prices);
-    const max = Math.max(...prices);
-    const padding = (max - min) * 0.1;
+    const prices = chartData.flatMap(d => {
+      const values = [d.high, d.low];
+      // EMA 값도 가격 범위에 포함
+      if (d.ema10 !== null) values.push(d.ema10);
+      if (d.ema20 !== null) values.push(d.ema20);
+      if (d.ema50 !== null) values.push(d.ema50);
+      // 볼린저밴드 값도 가격 범위에 포함
+      if (d.bbUpper !== null) values.push(d.bbUpper);
+      if (d.bbLower !== null) values.push(d.bbLower);
+      return values;
+    });
+    const rawMin = Math.min(...prices);
+    const rawMax = Math.max(...prices);
+    const padding = (rawMax - rawMin) * 0.05; // 5% padding
     
     return {
-      min: Math.max(0, min - padding),
-      max: max + padding,
+      min: Math.max(0, rawMin - padding),
+      max: rawMax + padding,
     };
   }, [chartData]);
 
@@ -250,6 +187,60 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
             </div>
           )}
           
+          {/* EMA 값 표시 */}
+          {(data.ema10 !== null || data.ema20 !== null || data.ema50 !== null) && (
+            <div className="border-t pt-2 mt-2">
+              <p className="font-semibold text-xs mb-1 text-gray-700">이동평균선 (EMA)</p>
+              <div className="space-y-0.5 text-xs">
+                {data.ema10 !== null && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-purple-500">EMA(10):</span>
+                    <span className="font-medium text-purple-600">{data.ema10?.toLocaleString()}원</span>
+                  </div>
+                )}
+                {data.ema20 !== null && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-orange-500">EMA(20):</span>
+                    <span className="font-medium text-orange-600">{data.ema20?.toLocaleString()}원</span>
+                  </div>
+                )}
+                {data.ema50 !== null && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-green-500">EMA(50):</span>
+                    <span className="font-medium text-green-600">{data.ema50?.toLocaleString()}원</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          
+          {/* 볼린저밴드 값 표시 */}
+          {(data.bbUpper !== null || data.bbMiddle !== null || data.bbLower !== null) && (
+            <div className="border-t pt-2 mt-2">
+              <p className="font-semibold text-xs mb-1 text-gray-700">볼린저밴드 (20,2)</p>
+              <div className="space-y-0.5 text-xs">
+                {data.bbUpper !== null && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-gray-500">상단:</span>
+                    <span className="font-medium text-gray-600">{data.bbUpper?.toLocaleString()}원</span>
+                  </div>
+                )}
+                {data.bbMiddle !== null && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-gray-500">중간:</span>
+                    <span className="font-medium text-gray-600">{data.bbMiddle?.toLocaleString()}원</span>
+                  </div>
+                )}
+                {data.bbLower !== null && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-gray-500">하단:</span>
+                    <span className="font-medium text-gray-600">{data.bbLower?.toLocaleString()}원</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          
           {/* Order Block 정보 */}
           {relatedOB && (
             <div className="border-t pt-2 mt-2">
@@ -317,70 +308,61 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
     );
   };
 
-  // Custom Candle Shape - Bar 차트의 shape prop 사용
-  // Recharts는 각 Bar에 대해 shape 함수를 호출하며, props에 좌표 정보를 제공합니다
-  const renderCandleShape = (props) => {
-    const { x, y, width, height, payload } = props;
-    if (!payload) return null;
+  // Scatter의 shape prop으로 캔들 렌더링
+  const renderCandleScatter = (props) => {
+    const { cx, cy, payload } = props;
+    
+    if (!payload || payload.high == null || payload.low == null || payload.open == null || payload.close == null) {
+      return null;
+    }
     
     const { high, low, open, close, isUp } = payload;
-    const { min, max } = priceRange;
     
-    // Recharts의 Y축 스케일을 사용하여 좌표 계산
-    // y는 Bar의 하단 위치, height는 Bar의 높이
-    // 실제 차트 영역의 높이를 계산해야 함
-    const chartAreaHeight = candleHeight - 80; // margin 제외
+    // cy는 high 값의 Y 좌표
+    // Recharts의 yAxis domain이 [priceRange.min, priceRange.max]로 설정되어 있으므로
+    // 각 가격의 Y 좌표를 계산할 수 있습니다
     
-    // Y 좌표 계산 함수 (SVG 좌표계: 위가 0)
-    const getY = (value) => {
-      const ratio = (value - min) / (max - min);
-      const topMargin = 5;
-      // y는 Bar의 하단이므로, 차트 상단에서부터의 거리를 계산
-      return topMargin + (chartAreaHeight * (1 - ratio));
-    };
+    const priceRange_local = priceRange.max - priceRange.min;
+    const pixelPerPrice = candleHeight / priceRange_local;
     
-    const centerX = x + width / 2;
-    const candleWidth = Math.max(4, width * 0.7);
-    const candleX = x + (width - candleWidth) / 2;
+    // cy는 high의 y 좌표이므로, 이를 기준으로 다른 가격의 Y 좌표 계산
+    const highY = cy;
+    const lowY = cy + (high - low) * pixelPerPrice;
+    const openY = cy + (high - open) * pixelPerPrice;
+    const closeY = cy + (high - close) * pixelPerPrice;
     
-    // Y 위치 계산
-    const highY = getY(high);
-    const lowY = getY(low);
-    const openY = getY(open);
-    const closeY = getY(close);
+    // 캔들 스타일
+    const candleWidth = 8;
+    const candleX = cx - candleWidth / 2;
     
-    // 상승/하락 색상 (TradingView 스타일: 상승=빨강, 하락=파랑)
     const color = isUp ? '#ef4444' : '#3b82f6';
     const strokeColor = isUp ? '#dc2626' : '#2563eb';
     
-    // 몸통의 상단과 하단
     const bodyTop = Math.min(openY, closeY);
     const bodyBottom = Math.max(openY, closeY);
-    const bodyHeight = Math.max(2, bodyBottom - bodyTop);
+    const bodyHeight = Math.max(1, bodyBottom - bodyTop);
     
     return (
       <g>
-        {/* 위꼬리 (고가에서 몸통 상단까지) */}
+        {/* 위꼬리 */}
         <line
-          x1={centerX}
+          x1={cx}
           y1={highY}
-          x2={centerX}
+          x2={cx}
           y2={bodyTop}
           stroke={color}
-          strokeWidth={2}
+          strokeWidth={1.5}
         />
-        
-        {/* 아래꼬리 (몸통 하단에서 저가까지) */}
+        {/* 아래꼬리 */}
         <line
-          x1={centerX}
+          x1={cx}
           y1={bodyBottom}
-          x2={centerX}
+          x2={cx}
           y2={lowY}
           stroke={color}
-          strokeWidth={2}
+          strokeWidth={1.5}
         />
-        
-        {/* 몸통 (시가-종가) */}
+        {/* 몸통 */}
         <rect
           x={candleX}
           y={bodyTop}
@@ -405,11 +387,8 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
   // Order Block과 FVG를 차트 데이터와 매칭
   const orderBlockAreas = useMemo(() => {
     if (!orderBlocks || orderBlocks.length === 0 || chartData.length === 0) {
-      console.log('Order Blocks: No data', { orderBlocks, chartDataLength: chartData.length });
       return [];
     }
-    
-    console.log('Order Blocks: Processing', { orderBlocksCount: orderBlocks.length, chartDataLength: chartData.length });
     
     const matched = orderBlocks.map(ob => {
       // timestamp를 사용하여 해당하는 캔들 인덱스 찾기
@@ -449,32 +428,45 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
         });
       }
       
-      if (candleIndex === -1) {
-        console.warn('Order Block: Could not match timestamp', { obTimestamp, ob });
+      if (candleIndex === -1 || candleIndex >= chartData.length) {
+        console.warn('Order Block: Could not match timestamp or index out of range', { 
+          obTimestamp, 
+          ob,
+          candleIndex,
+          chartDataLength: chartData.length
+        });
         return null;
       }
       
-      return {
+      // 인덱스가 차트 데이터 범위 내에 있는지 확인
+      if (candleIndex < 0 || candleIndex >= chartData.length) {
+        console.warn('Order Block: Index out of range', {
+          candleIndex,
+          chartDataLength: chartData.length,
+          ob
+        });
+        return null;
+      }
+      
+      const result = {
         ...ob,
         index: candleIndex,
         x: candleIndex,
-        y1: ob.low,
-        y2: ob.high,
+        y1: parseFloat(ob.low),
+        y2: parseFloat(ob.high),
         filled: ob.filled !== undefined ? ob.filled : false, // filled 필드 보존
       };
+      
+      return result;
     }).filter(Boolean);
     
-    console.log('Order Blocks: Matched', { matchedCount: matched.length });
     return matched;
   }, [orderBlocks, chartData, timeframe]);
 
   const fvgAreas = useMemo(() => {
     if (!fvgZones || fvgZones.length === 0 || chartData.length === 0) {
-      console.log('FVG Zones: No data', { fvgZones, chartDataLength: chartData.length });
       return [];
     }
-    
-    console.log('FVG Zones: Processing', { fvgZonesCount: fvgZones.length, chartDataLength: chartData.length });
     
     const matched = fvgZones.map(fvg => {
       // timestamp를 사용하여 해당하는 캔들 인덱스 찾기
@@ -514,23 +506,39 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
         });
       }
       
-      if (candleIndex === -1) {
-        console.warn('FVG Zone: Could not match timestamp', { fvgTimestamp, fvg });
+      if (candleIndex === -1 || candleIndex >= chartData.length) {
+        console.warn('FVG Zone: Could not match timestamp or index out of range', { 
+          fvgTimestamp, 
+          fvg,
+          candleIndex,
+          chartDataLength: chartData.length
+        });
         return null;
       }
       
-      return {
+      // 인덱스가 차트 데이터 범위 내에 있는지 확인
+      if (candleIndex < 0 || candleIndex >= chartData.length) {
+        console.warn('FVG Zone: Index out of range', {
+          candleIndex,
+          chartDataLength: chartData.length,
+          fvg
+        });
+        return null;
+      }
+      
+      const result = {
         ...fvg,
         index: candleIndex,
         x: candleIndex,
-        y1: fvg.low,
-        y2: fvg.high,
+        y1: parseFloat(fvg.low),
+        y2: parseFloat(fvg.high),
         filled: fvg.filled !== undefined ? fvg.filled : false, // filled 필드 보존
         fill_ratio: fvg.fill_ratio !== undefined ? fvg.fill_ratio : (fvg.filled ? 1.0 : 0.0), // fill_ratio 필드 보존
       };
+      
+      return result;
     }).filter(Boolean);
     
-    console.log('FVG Zones: Matched', { matchedCount: matched.length });
     return matched;
   }, [fvgZones, chartData, timeframe]);
 
@@ -571,316 +579,80 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
         pattern: sp.pattern, // HH, HL, LH, LL
       };
     }).filter(Boolean);
-  }, [swingPoints, chartData]);
+  }, [swingPoints, chartData, timeframe]);
 
-  // Order Block과 FVG를 그리는 커스텀 컴포넌트 (전체 차트에 한 번만 렌더링)
-  const OrderBlockAndFVGRenderer = (props) => {
-    const { width, height } = props;
-    
-    console.log('OrderBlockAndFVGRenderer called:', { width, height, chartDataLength: chartData.length, orderBlockAreasLength: orderBlockAreas?.length, fvgAreasLength: fvgAreas?.length });
-    
-    if (!width || !height || chartData.length === 0) {
-      console.log('OrderBlockAndFVGRenderer: Early return', { width, height, chartDataLength: chartData.length });
+  // 스윙 포인트를 차트 데이터에 병합
+  const chartDataWithSwingPoints = useMemo(() => {
+    return chartData.map((candle, idx) => {
+      // 해당 캔들에 스윙 포인트가 있는지 확인
+      const swingPoint = swingPointMarkers.find(sp => {
+        const spTime = new Date(sp.timestamp).getTime();
+        const candleTime = new Date(candle.timestamp).getTime();
+        return Math.abs(candleTime - spTime) < 60000; // 1분 이내
+      });
+
+      return {
+        ...candle,
+        swingPointPrice: swingPoint ? swingPoint.price : null,
+        swingPointType: swingPoint ? swingPoint.type : null,
+        swingPointPattern: swingPoint ? swingPoint.pattern : null,
+      };
+    });
+  }, [chartData, swingPointMarkers]);
+
+  // 스윙 포인트 마커를 위한 커스텀 Dot 컴포넌트
+  const SwingPointDot = (props) => {
+    const { cx, cy, payload } = props;
+    if (!payload || !payload.swingPointPrice) return null;
+
+    const { swingPointPattern, swingPointType } = payload;
+
+    let color, bgColor, label;
+    if (swingPointPattern === "HH" || swingPointPattern === "HL") {
+      color = "#22c55e";
+      bgColor = "#dcfce7";
+      label = swingPointPattern;
+    } else if (swingPointPattern === "LH" || swingPointPattern === "LL") {
+      color = "#ef4444";
+      bgColor = "#fee2e2";
+      label = swingPointPattern;
+    } else {
       return null;
     }
-    
-    // ComposedChart의 margin 값과 일치시켜야 함: { top: 5, right: 30, left: 60, bottom: 0 }
-    const marginTop = 5;
-    const marginBottom = 0;
-    const marginLeft = 60;
-    const marginRight = 30;
-    
-    const chartAreaHeight = height - marginTop - marginBottom;
-    const chartAreaWidth = width - marginLeft - marginRight;
-    const { min, max } = priceRange;
-    
-    // Y 좌표 계산 함수 (가격 값을 Y 좌표로 변환)
-    // Recharts의 YAxis domain과 일치시켜야 함
-    const getY = (priceValue) => {
-      if (max === min) return marginTop + chartAreaHeight / 2;
-      const ratio = (priceValue - min) / (max - min);
-      // SVG 좌표계: 위가 0이므로 반대로 계산
-      return marginTop + (chartAreaHeight * (1 - ratio));
-    };
-    
-    // X 좌표 계산 함수 (인덱스를 X 좌표로 변환)
-    // X축은 category 타입이므로 각 데이터 포인트가 균등하게 분배됨
-    const getX = (index) => {
-      if (chartData.length === 0) return marginLeft;
-      const barWidth = chartAreaWidth / chartData.length;
-      // 각 바의 중심점 계산
-      return marginLeft + (index * barWidth) + (barWidth / 2);
-    };
-    
-    const barWidth = chartAreaWidth / chartData.length;
-    
+
+    const markerSize = 8;
+    const labelOffsetY = swingPointType === "high" ? -25 : 25;
+
     return (
       <g>
-        {/* 스윙 포인트 마커 렌더링 (HH, HL, LL, LH) */}
-        {swingPointMarkers.map((sp, idx) => {
-          const spX = getX(sp.index);
-          const spY = getY(sp.price);
-          
-          // 패턴에 따른 색상 및 스타일
-          let color, bgColor, label;
-          if (sp.pattern === "HH") {
-            color = "#22c55e"; // 초록
-            bgColor = "#dcfce7";
-            label = "HH";
-          } else if (sp.pattern === "HL") {
-            color = "#22c55e"; // 초록
-            bgColor = "#dcfce7";
-            label = "HL";
-          } else if (sp.pattern === "LH") {
-            color = "#ef4444"; // 빨강
-            bgColor = "#fee2e2";
-            label = "LH";
-          } else if (sp.pattern === "LL") {
-            color = "#ef4444"; // 빨강
-            bgColor = "#fee2e2";
-            label = "LL";
-          } else {
-            return null; // 패턴이 없으면 표시하지 않음
-          }
-          
-          // 마커 크기
-          const markerSize = 8;
-          const labelOffset = sp.type === "high" ? -15 : 15; // 고점은 위, 저점은 아래
-          
-          return (
-            <g key={`swing-${idx}`}>
-              {/* 원형 마커 */}
-              <circle
-                cx={spX}
-                cy={spY}
-                r={markerSize}
-                fill={color}
-                stroke="white"
-                strokeWidth={2}
-              />
-              {/* 라벨 배경 */}
-              <rect
-                x={spX - 12}
-                y={spY + labelOffset - 8}
-                width={24}
-                height={16}
-                fill={bgColor}
-                stroke={color}
-                strokeWidth={1}
-                rx={2}
-              />
-              {/* 라벨 텍스트 */}
-              <text
-                x={spX}
-                y={spY + labelOffset + 4}
-                textAnchor="middle"
-                fontSize="10"
-                fontWeight="bold"
-                fill={color}
-              >
-                {label}
-              </text>
-            </g>
-          );
-        })}
-        
-        {/* Order Blocks 렌더링 */}
-        {orderBlockAreas && orderBlockAreas.length > 0 && orderBlockAreas.map((ob, idx) => {
-          const obX = getX(ob.index) - barWidth / 2;
-          const obY1 = getY(ob.y1); // low 가격
-          const obY2 = getY(ob.y2); // high 가격
-          const obHeight = Math.abs(obY2 - obY1);
-          
-          // filled 필드에 따른 색상 및 스타일 결정
-          const isFilled = ob.filled === true;
-          
-          let obColor, obStroke, strokeWidth;
-          if (isFilled) {
-            // 채워진 OB: 회색 계열, 투명도 감소
-            obColor = ob.type === 'BULLISH' 
-              ? 'rgba(156, 163, 175, 0.2)' // 회색 연하게
-              : 'rgba(156, 163, 175, 0.2)';
-            obStroke = 'rgba(107, 114, 128, 0.5)'; // 회색 테두리
-            strokeWidth = 1;
-          } else {
-            // 미채움 OB: 진한 색상, 두꺼운 테두리로 강조
-            obColor = ob.type === 'BULLISH' 
-              ? 'rgba(34, 197, 94, 0.6)' // 초록색 진하게
-              : 'rgba(239, 68, 68, 0.6)'; // 빨간색 진하게
-            obStroke = ob.type === 'BULLISH' 
-              ? 'rgba(22, 163, 74, 1)' 
-              : 'rgba(220, 38, 38, 1)';
-            strokeWidth = 3; // 두꺼운 테두리
-          }
-          
-          // 높이가 너무 작으면 최소 높이 보장
-          const minHeight = 5;
-          const finalHeight = Math.max(obHeight, minHeight);
-          const finalY = Math.min(obY1, obY2);
-          
-          // 좌표가 유효한지 확인
-          if (isNaN(obX) || isNaN(finalY) || isNaN(finalHeight) || finalHeight <= 0) {
-            return null;
-          }
-          
-          return (
-            <g key={`ob-${idx}`} style={{ pointerEvents: 'none' }}>
-              {/* 배경 사각형 */}
-              <rect
-                x={obX}
-                y={finalY}
-                width={barWidth * 1.5}
-                height={finalHeight}
-                fill={obColor}
-                stroke="none"
-              />
-              {/* 테두리 */}
-              <rect
-                x={obX}
-                y={finalY}
-                width={barWidth * 1.5}
-                height={finalHeight}
-                fill="none"
-                stroke={obStroke}
-                strokeWidth={strokeWidth}
-                strokeDasharray="0"
-              />
-              {/* 채움 상태 표시 (미채움인 경우에만) */}
-              {!isFilled && (
-                <text
-                  x={obX + (barWidth * 1.5) / 2}
-                  y={finalY + finalHeight / 2}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="bold"
-                  fill={obStroke}
-                  opacity={0.8}
-                >
-                  {ob.type === 'BULLISH' ? 'OB↑' : 'OB↓'}
-                </text>
-              )}
-            </g>
-          );
-        })}
-        
-        {/* FVG Zones 렌더링 */}
-        {fvgAreas && fvgAreas.length > 0 && fvgAreas.map((fvg, idx) => {
-          const fvgX = getX(fvg.index) - barWidth / 2;
-          const fvgY1 = getY(fvg.y1); // low 가격
-          const fvgY2 = getY(fvg.y2); // high 가격
-          const fvgHeight = Math.abs(fvgY2 - fvgY1);
-          
-          // fill_ratio 필드 활용 (0.0 ~ 1.0, 없으면 filled 기반으로 추정)
-          const fillRatio = fvg.fill_ratio !== undefined ? fvg.fill_ratio : (fvg.filled ? 1.0 : 0.0);
-          const isFilled = fvg.filled === true || fillRatio >= 1.0;
-          
-          // fill_ratio에 따른 투명도 및 색상 계산
-          // fill_ratio: 0.0 (완전 미채움) -> 0.5 (진한 보라색)
-          // fill_ratio: 0.5 (부분 채움) -> 0.375 (중간 보라색)
-          // fill_ratio: 1.0 (완전 채움) -> 0.25 (연한 보라색)
-          const baseOpacity = 0.5 - (fillRatio * 0.25); // 0.5 ~ 0.25 범위
-          const fvgColor = `rgba(147, 51, 234, ${baseOpacity})`;
-          const fvgStroke = fillRatio < 0.5 
-            ? 'rgba(147, 51, 234, 1)' // 미채움: 진한 테두리
-            : fillRatio < 1.0
-            ? 'rgba(147, 51, 234, 0.8)' // 부분 채움: 중간 테두리
-            : 'rgba(147, 51, 234, 0.6)'; // 완전 채움: 연한 테두리
-          
-          // 높이가 너무 작으면 최소 높이 보장
-          const minHeight = 5;
-          const finalHeight = Math.max(fvgHeight, minHeight);
-          const finalY = Math.min(fvgY1, fvgY2);
-          
-          // 채워진 부분의 높이 계산 (fill_ratio 기반)
-          const filledHeight = finalHeight * fillRatio;
-          const unfilledHeight = finalHeight - filledHeight;
-          
-          // 좌표가 유효한지 확인
-          if (isNaN(fvgX) || isNaN(finalY) || isNaN(finalHeight) || finalHeight <= 0) {
-            return null;
-          }
-          
-          return (
-            <g key={`fvg-${idx}`} style={{ pointerEvents: 'none' }}>
-              {/* 전체 배경 사각형 */}
-              <rect
-                x={fvgX}
-                y={finalY}
-                width={barWidth * 1.5}
-                height={finalHeight}
-                fill={fvgColor}
-                stroke="none"
-              />
-              
-              {/* 부분 채움 시각화: 채워진 부분과 미채움 부분 구분 */}
-              {fillRatio > 0 && fillRatio < 1.0 && (
-                <>
-                  {/* 채워진 부분 (하단) */}
-                  <rect
-                    x={fvgX}
-                    y={finalY + unfilledHeight}
-                    width={barWidth * 1.5}
-                    height={filledHeight}
-                    fill="rgba(147, 51, 234, 0.3)"
-                    stroke="none"
-                  />
-                  {/* 구분선 */}
-                  <line
-                    x1={fvgX}
-                    y1={finalY + unfilledHeight}
-                    x2={fvgX + barWidth * 1.5}
-                    y2={finalY + unfilledHeight}
-                    stroke="rgba(147, 51, 234, 0.8)"
-                    strokeWidth={1}
-                    strokeDasharray="2 2"
-                  />
-                </>
-              )}
-              
-              {/* 점선 테두리 */}
-              <rect
-                x={fvgX}
-                y={finalY}
-                width={barWidth * 1.5}
-                height={finalHeight}
-                fill="none"
-                stroke={fvgStroke}
-                strokeWidth={fillRatio < 0.5 ? 3 : 2} // 미채움은 두꺼운 테두리
-                strokeDasharray="4 4"
-              />
-              
-              {/* 채움 비율 표시 (부분 채움인 경우) */}
-              {fillRatio > 0 && fillRatio < 1.0 && (
-                <text
-                  x={fvgX + (barWidth * 1.5) / 2}
-                  y={finalY + finalHeight / 2}
-                  textAnchor="middle"
-                  fontSize="9"
-                  fontWeight="bold"
-                  fill={fvgStroke}
-                  opacity={0.9}
-                >
-                  {Math.round(fillRatio * 100)}%
-                </text>
-              )}
-              
-              {/* 완전 미채움 표시 */}
-              {fillRatio === 0 && (
-                <text
-                  x={fvgX + (barWidth * 1.5) / 2}
-                  y={finalY + finalHeight / 2}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="bold"
-                  fill={fvgStroke}
-                  opacity={0.8}
-                >
-                  FVG
-                </text>
-              )}
-            </g>
-          );
-        })}
+        <circle
+          cx={cx}
+          cy={cy}
+          r={markerSize}
+          fill={color}
+          stroke="white"
+          strokeWidth={2}
+        />
+        <rect
+          x={cx - 12}
+          y={cy + labelOffsetY - 8}
+          width={24}
+          height={16}
+          fill={bgColor}
+          stroke={color}
+          strokeWidth={1}
+          rx={2}
+        />
+        <text
+          x={cx}
+          y={cy + labelOffsetY + 4}
+          textAnchor="middle"
+          fontSize="10"
+          fontWeight="bold"
+          fill={color}
+        >
+          {label}
+        </text>
       </g>
     );
   };
@@ -899,6 +671,30 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
       max: max + padding,
     };
   }, [chartData, showVolume]);
+
+  // MACD 범위 계산
+  const macdRange = useMemo(() => {
+    if (!showMACD || chartData.length === 0) return { min: -10, max: 10 };
+    
+    const macdValues = chartData.flatMap(d => {
+      const values = [];
+      if (d.macdLine !== null) values.push(d.macdLine);
+      if (d.macdSignal !== null) values.push(d.macdSignal);
+      if (d.macdHistogram !== null) values.push(d.macdHistogram);
+      return values;
+    });
+    
+    if (macdValues.length === 0) return { min: -10, max: 10 };
+    
+    const min = Math.min(...macdValues);
+    const max = Math.max(...macdValues);
+    const padding = Math.max(Math.abs(max), Math.abs(min)) * 0.1;
+    
+    return {
+      min: min - padding,
+      max: max + padding,
+    };
+  }, [chartData, showMACD]);
 
   // 거래량 Tooltip
   const VolumeTooltip = ({ active, payload }) => {
@@ -927,7 +723,7 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
       <div className="mb-2">
         <ResponsiveContainer width="100%" height={candleHeight}>
           <ComposedChart
-            data={chartData}
+            data={chartDataWithSwingPoints}
             margin={{ top: 5, right: 30, left: 60, bottom: 0 }}
             syncId="candle-chart-sync"
           >
@@ -957,14 +753,13 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
             />
             <Legend />
             
-            {/* 캔들스틱 - Bar 차트의 shape prop 사용 */}
-            <Bar
+            {/* Scatter로 캔들 렌더링 */}
+            <Scatter
               yAxisId="price"
               dataKey="high"
-              shape={renderCandleShape}
-              name="캔들"
-              legendType="none"
+              shape={renderCandleScatter}
               isAnimationActive={false}
+              legendType="none"
             />
             
             {/* 지지선 표시 (최대 5개) - 강도 기반 스타일링 */}
@@ -1047,8 +842,159 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
               );
             })}
             
-            {/* Order Block, FVG, 스윙 포인트는 Customized로 렌더링 (정확한 좌표 매칭) */}
-            <Customized component={OrderBlockAndFVGRenderer} />
+            {/* Order Block을 ReferenceArea로 렌더링 */}
+            {orderBlockAreas && orderBlockAreas.length > 0 && orderBlockAreas.map((ob, idx) => {
+              const isFilled = ob.filled === true;
+              const obColor = isFilled
+                ? 'rgba(156, 163, 175, 0.3)'
+                : (ob.type === 'BULLISH' ? 'rgba(34, 197, 94, 0.5)' : 'rgba(239, 68, 68, 0.5)');
+              const obStroke = isFilled
+                ? 'rgba(107, 114, 128, 0.7)'
+                : (ob.type === 'BULLISH' ? 'rgba(22, 163, 74, 1)' : 'rgba(220, 38, 38, 1)');
+
+              return (
+                <ReferenceArea
+                  key={`ob-${idx}`}
+                  yAxisId="price"
+                  x1={chartDataWithSwingPoints[ob.index]?.date}
+                  x2={chartDataWithSwingPoints[chartDataWithSwingPoints.length - 1]?.date}
+                  y1={ob.y1}
+                  y2={ob.y2}
+                  fill={obColor}
+                  fillOpacity={isFilled ? 0.3 : 0.6}
+                  stroke={obStroke}
+                  strokeWidth={1}
+                  label={!isFilled ? {
+                    value: ob.type === 'BULLISH' ? 'OB↑' : 'OB↓',
+                    position: 'insideTopLeft',
+                    fill: obStroke,
+                    fontSize: 12,
+                    fontWeight: 'bold'
+                  } : null}
+                />
+              );
+            })}
+            
+            {/* FVG를 ReferenceArea로 렌더링 */}
+            {fvgAreas && fvgAreas.length > 0 && fvgAreas.map((fvg, idx) => {
+              const fillRatio = fvg.fill_ratio !== undefined ? fvg.fill_ratio : (fvg.filled ? 1.0 : 0.0);
+              const baseOpacity = 0.7 - (fillRatio * 0.4);
+              const fvgColor = 'rgba(147, 51, 234, 1)';
+
+              return (
+                <ReferenceArea
+                  key={`fvg-${idx}`}
+                  yAxisId="price"
+                  x1={chartDataWithSwingPoints[fvg.index]?.date}
+                  x2={chartDataWithSwingPoints[chartDataWithSwingPoints.length - 1]?.date}
+                  y1={fvg.y1}
+                  y2={fvg.y2}
+                  fill={fvgColor}
+                  fillOpacity={baseOpacity * 0.4}
+                  stroke={fvgColor}
+                  strokeWidth={1}
+                  label={fillRatio === 0 ? {
+                    value: 'FVG',
+                    position: 'insideTopLeft',
+                    fill: fvgColor,
+                    fontSize: 11,
+                    fontWeight: 'bold'
+                  } : fillRatio > 0 && fillRatio < 1.0 ? {
+                    value: `${Math.round(fillRatio * 100)}%`,
+                    position: 'insideTopLeft',
+                    fill: fvgColor,
+                    fontSize: 10,
+                    fontWeight: 'bold'
+                  } : null}
+                />
+              );
+            })}
+            
+            {/* 스윙 포인트 마커 */}
+            <Line
+              yAxisId="price"
+              dataKey="swingPointPrice"
+              stroke="transparent"
+              dot={<SwingPointDot />}
+              legendType="none"
+              isAnimationActive={false}
+              connectNulls={false}
+            />
+            
+            {/* EMA 라인 추가 (DB에서 받은 값) */}
+            <Line
+              yAxisId="price"
+              type="monotone"
+              dataKey="ema10"
+              stroke="#a855f7"
+              strokeWidth={1.5}
+              dot={false}
+              name="EMA(10)"
+              isAnimationActive={false}
+              connectNulls={true}
+            />
+            
+            <Line
+              yAxisId="price"
+              type="monotone"
+              dataKey="ema20"
+              stroke="#f59e0b"
+              strokeWidth={2}
+              dot={false}
+              name="EMA(20)"
+              isAnimationActive={false}
+              connectNulls={true}
+            />
+            
+            <Line
+              yAxisId="price"
+              type="monotone"
+              dataKey="ema50"
+              stroke="#10b981"
+              strokeWidth={2}
+              dot={false}
+              name="EMA(50)"
+              isAnimationActive={false}
+              connectNulls={true}
+            />
+            
+            {/* 볼린저밴드 (20, 2) */}
+            <Line
+              yAxisId="price"
+              type="monotone"
+              dataKey="bbUpper"
+              stroke="#94a3b8"
+              strokeWidth={1.5}
+              dot={false}
+              name="BB Upper(20,2)"
+              isAnimationActive={false}
+              connectNulls={true}
+            />
+            
+            <Line
+              yAxisId="price"
+              type="monotone"
+              dataKey="bbMiddle"
+              stroke="#64748b"
+              strokeWidth={1.5}
+              strokeDasharray="5 5"
+              dot={false}
+              name="BB Middle(20)"
+              isAnimationActive={false}
+              connectNulls={true}
+            />
+            
+            <Line
+              yAxisId="price"
+              type="monotone"
+              dataKey="bbLower"
+              stroke="#94a3b8"
+              strokeWidth={1.5}
+              dot={false}
+              name="BB Lower(20,2)"
+              isAnimationActive={false}
+              connectNulls={true}
+            />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -1069,7 +1015,7 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
                 angle={-45}
                 textAnchor="end"
                 height={60}
-                hide={showRSI} // RSI 차트가 있으면 X축 숨김
+                hide={showRSI || showMACD} // RSI 또는 MACD 차트가 있으면 X축 숨김
                 domain={['dataMin', 'dataMax']}
                 type="category"
                 allowDataOverflow={false}
@@ -1112,7 +1058,7 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
         </div>
       )}
 
-      {/* RSI 차트 (아래쪽) */}
+      {/* RSI 차트 */}
       {showRSI && rsiHeight > 0 && (
         <div className="border-t border-gray-200 pt-2">
           <ResponsiveContainer width="100%" height={rsiHeight}>
@@ -1128,6 +1074,7 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
                 angle={-45}
                 textAnchor="end"
                 height={60}
+                hide={showMACD} // MACD 차트가 있으면 X축 숨김
                 domain={['dataMin', 'dataMax']}
                 type="category"
                 allowDataOverflow={false}
@@ -1141,6 +1088,11 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
                 width={60}
                 padding={{ top: 15, bottom: 15 }}
                 interval={0}
+              />
+              <Legend 
+                verticalAlign="top"
+                height={36}
+                iconType="line"
               />
               <Tooltip 
                 content={({ active, payload }) => {
@@ -1160,14 +1112,6 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
                               {data.rsi ? data.rsi.toFixed(2) : 'N/A'}
                             </span>
                           </div>
-                          {data.rsiSignal !== null && (
-                            <div className="flex justify-between gap-4">
-                              <span className="text-gray-500">Signal(6):</span>
-                              <span className="font-medium text-orange-600">
-                                {data.rsiSignal ? data.rsiSignal.toFixed(2) : 'N/A'}
-                              </span>
-                            </div>
-                          )}
                         </div>
                       </div>
                     );
@@ -1180,6 +1124,11 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
               <ReferenceArea yAxisId="rsi" y1={70} y2={100} fill="rgba(239, 68, 68, 0.1)" />
               <ReferenceArea yAxisId="rsi" y1={30} y2={0} fill="rgba(59, 130, 246, 0.1)" />
               
+              {/* RSI 수평선 (70, 50, 30) */}
+              <ReferenceLine yAxisId="rsi" y={70} stroke="#9ca3af" strokeWidth={1} strokeDasharray="5 5" />
+              <ReferenceLine yAxisId="rsi" y={50} stroke="#9ca3af" strokeWidth={1} strokeDasharray="5 5" />
+              <ReferenceLine yAxisId="rsi" y={30} stroke="#9ca3af" strokeWidth={1} strokeDasharray="5 5" />
+              
               {/* RSI 라인 차트 */}
               <Line
                 yAxisId="rsi"
@@ -1189,18 +1138,149 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, he
                 strokeWidth={2}
                 dot={false}
                 name="RSI(14)"
+                connectNulls={true}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      {/* MACD 차트 (맨 아래) */}
+      {showMACD && macdHeight > 0 && (
+        <div className="border-t border-gray-200 pt-2">
+          <ResponsiveContainer width="100%" height={macdHeight}>
+            <ComposedChart
+              data={chartData}
+              margin={{ top: 15, right: 30, left: 60, bottom: 15 }}
+              syncId="candle-chart-sync"
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+              <XAxis
+                dataKey="date"
+                tick={{ fontSize: 12 }}
+                angle={-45}
+                textAnchor="end"
+                height={60}
+                domain={['dataMin', 'dataMax']}
+                type="category"
+                allowDataOverflow={false}
+                interval="preserveStartEnd"
+              />
+              <YAxis
+                yAxisId="macd"
+                domain={[macdRange.min, macdRange.max]}
+                tick={{ fontSize: 13 }}
+                tickFormatter={(value) => value.toFixed(2)}
+                width={60}
+                padding={{ top: 15, bottom: 15 }}
+              />
+              <Legend 
+                verticalAlign="top"
+                height={36}
+                iconType="line"
+              />
+              <Tooltip 
+                content={({ active, payload }) => {
+                  if (active && payload && payload.length) {
+                    const data = payload[0].payload;
+                    return (
+                      <div className="bg-white p-3 border border-gray-300 rounded shadow-lg">
+                        <p className="font-semibold mb-2">{data.date}</p>
+                        <div className="text-sm space-y-1">
+                          {data.macdLine !== null && (
+                            <div className="flex justify-between gap-4">
+                              <span className="text-gray-500">MACD(12,26):</span>
+                              <span className="font-medium text-blue-600">
+                                {data.macdLine.toFixed(4)}
+                              </span>
+                            </div>
+                          )}
+                          {data.macdSignal !== null && (
+                            <div className="flex justify-between gap-4">
+                              <span className="text-gray-500">Signal(9):</span>
+                              <span className="font-medium text-orange-600">
+                                {data.macdSignal.toFixed(4)}
+                              </span>
+                            </div>
+                          )}
+                          {data.macdHistogram !== null && (
+                            <div className="flex justify-between gap-4">
+                              <span className="text-gray-500">Histogram:</span>
+                              <span className={`font-medium ${
+                                data.macdHistogram >= 0 ? 'text-green-600' : 'text-red-600'
+                              }`}>
+                                {data.macdHistogram.toFixed(4)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
               />
               
-              {/* RSI Signal 라인 차트 */}
+              {/* MACD 0선 */}
+              <ReferenceLine yAxisId="macd" y={0} stroke="#94a3b8" strokeWidth={1} />
+              
+              {/* MACD Histogram (양수) */}
+              <Bar
+                yAxisId="macd"
+                dataKey="macdHistogram"
+                name="Histogram"
+                fill="#16a34a"
+                barSize={20}
+                shape={(props) => {
+                  const { payload, x, y, width, height } = props;
+                  if (!payload || payload.macdHistogram === null || payload.macdHistogram < 0) return null;
+                  
+                  return (
+                    <rect
+                      x={x}
+                      y={y}
+                      width={width}
+                      height={height}
+                      fill="#16a34a"
+                      opacity={0.85}
+                    />
+                  );
+                }}
+              />
+              
+              {/* MACD Histogram (음수) - 별도 Bar로 표시 */}
+              <Bar
+                yAxisId="macd"
+                dataKey={(data) => data.macdHistogram !== null && data.macdHistogram < 0 ? data.macdHistogram : null}
+                name="Histogram-"
+                fill="#dc2626"
+                barSize={20}
+                opacity={0.85}
+                legendType="none"
+              />
+              
+              {/* MACD Line */}
               <Line
-                yAxisId="rsi"
+                yAxisId="macd"
                 type="monotone"
-                dataKey="rsiSignal"
+                dataKey="macdLine"
+                stroke="#3b82f6"
+                strokeWidth={2}
+                dot={false}
+                name="MACD(12,26)"
+                connectNulls={true}
+              />
+              
+              {/* Signal Line */}
+              <Line
+                yAxisId="macd"
+                type="monotone"
+                dataKey="macdSignal"
                 stroke="#f97316"
                 strokeWidth={2}
                 dot={false}
-                name="Signal(6)"
-                strokeDasharray="5 5"
+                name="Signal(9)"
+                connectNulls={true}
               />
             </ComposedChart>
           </ResponsiveContainer>
