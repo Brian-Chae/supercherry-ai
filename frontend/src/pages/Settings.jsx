@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import api from '../services/api';
 import { tradingAccountService } from '../services/tradingAccount';
+import { handleApiError, logError } from '../utils/errorHandler';
+import { logger } from '../utils/logger';
 
 const Settings = () => {
   const [activeTab, setActiveTab] = useState('strategy');
@@ -57,7 +59,7 @@ const Settings = () => {
       const accounts = await tradingAccountService.getTradingAccounts();
       setTradingAccounts(accounts);
     } catch (error) {
-      console.error('Failed to load trading accounts:', error);
+      logError(error, 'Settings.loadTradingAccounts');
     }
   };
 
@@ -66,7 +68,8 @@ const Settings = () => {
       await api.post('/api/strategy', strategy);
       alert('전략이 저장되었습니다.');
     } catch (error) {
-      alert('저장 실패: ' + (error.response?.data?.detail || error.message));
+      logError(error, 'Settings');
+      alert('저장 실패: ' + handleApiError(error));
     }
   };
 
@@ -81,7 +84,8 @@ const Settings = () => {
       });
       loadTradingAccounts(); // 계정 목록 새로고침
     } catch (error) {
-      alert('저장 실패: ' + (error.response?.data?.detail || error.message));
+      logError(error, 'Settings');
+      alert('저장 실패: ' + handleApiError(error));
     }
   };
 
@@ -98,7 +102,7 @@ const Settings = () => {
         });
       }
     } catch (error) {
-      console.error('Failed to load Gemini settings:', error);
+      logError(error, 'Settings.loadGeminiSettings');
     } finally {
       setGeminiLoading(false);
     }
@@ -122,7 +126,8 @@ const Settings = () => {
       });
       loadGeminiSettings(); // 설정 새로고침
     } catch (error) {
-      alert('저장 실패: ' + (error.response?.data?.detail || error.message));
+      logError(error, 'Settings');
+      alert('저장 실패: ' + handleApiError(error));
     }
   };
 
@@ -135,7 +140,7 @@ const Settings = () => {
         enabled: response.data.enabled,
       });
     } catch (error) {
-      console.error('Failed to load data collection settings:', error);
+      logError(error, 'Settings.loadDataCollectionSettings');
     } finally {
       setDataCollectionLoading(false);
     }
@@ -161,7 +166,8 @@ const Settings = () => {
           : '자동 배치 수집기가 중지되었습니다.'
       );
     } catch (error) {
-      alert('설정 변경 실패: ' + (error.response?.data?.detail || error.message));
+      logError(error, 'Settings');
+      alert('설정 변경 실패: ' + handleApiError(error));
       // 실패 시 원래 값으로 복구
       loadDataCollectionSettings();
     } finally {

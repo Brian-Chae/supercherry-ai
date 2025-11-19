@@ -1,32 +1,41 @@
-import { useState, useEffect } from 'react';
-import { marketService } from '../services/market';
-import { llmService } from '../services/llm';
-import MarketSnapshot from '../components/MarketSnapshot';
-import LLMDecision from '../components/LLMDecision';
-import CandleChart from '../components/CandleChart';
+import { useEffect, useState } from "react";
+import CandleChart from "../components/CandleChart";
+import LLMDecision from "../components/LLMDecision";
+import MarketSnapshot from "../components/MarketSnapshot";
+import { DEFAULT_LIMIT, ETFSymbols, Timeframes } from "../constants";
+import { llmService } from "../services/llm";
+import { marketService } from "../services/market";
+import { handleApiError, logError } from "../utils/errorHandler";
 
 const MarketAnalysis = () => {
-  const [symbol, setSymbol] = useState('069500'); // 기본값: KODEX200
-  const [timeframe, setTimeframe] = useState('5m');
+  const [symbol, setSymbol] = useState(ETFSymbols.KODEX_200);
+  const [timeframe, setTimeframe] = useState(Timeframes.FIVE_MIN);
+  const [limit, setLimit] = useState(DEFAULT_LIMIT);
   const [snapshot, setSnapshot] = useState(null);
   const [decision, setDecision] = useState(null);
   const [candles, setCandles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  // 차트 표시 옵션
+  const [showOrderBlocks, setShowOrderBlocks] = useState(true);
+  const [showFVG, setShowFVG] = useState(true);
+  const [showSupport, setShowSupport] = useState(true);
+  const [showResistance, setShowResistance] = useState(true);
+
   const timeframes = [
-    { value: '1m', label: '1분' },
-    { value: '5m', label: '5분' },
-    { value: '15m', label: '15분' },
-    { value: '1h', label: '1시간' },
-    { value: '4h', label: '4시간' },
-    { value: '1d', label: '일봉' },
-    { value: '1w', label: '주봉' },
+    { value: Timeframes.ONE_MIN, label: "1분" },
+    { value: Timeframes.FIVE_MIN, label: "5분" },
+    { value: Timeframes.FIFTEEN_MIN, label: "15분" },
+    { value: Timeframes.ONE_HOUR, label: "1시간" },
+    { value: Timeframes.FOUR_HOUR, label: "4시간" },
+    { value: Timeframes.ONE_DAY, label: "일봉" },
+    { value: Timeframes.ONE_WEEK, label: "주봉" },
   ];
 
   const handleAnalyze = async () => {
     if (!symbol.trim()) {
-      setError('종목 코드를 입력해주세요.');
+      setError("종목 코드를 입력해주세요.");
       return;
     }
 
@@ -36,9 +45,12 @@ const MarketAnalysis = () => {
     try {
       // 병렬로 데이터 조회
       const [snapshotData, candlesData, decisionData] = await Promise.all([
-        marketService.getSnapshot(symbol, timeframe, 200),
-        marketService.getCandles(symbol, timeframe, { limit: 240, order: 'asc' }), // 시간순 정렬 (2배 증가: 120 -> 240)
-        llmService.makeDecision({ symbol, timeframe, limit: 200 }),
+        marketService.getSnapshot(symbol, timeframe, limit),
+        marketService.getCandles(symbol, timeframe, {
+          limit: limit,
+          order: "asc",
+        }), // 사용자가 지정한 개수만큼 조회
+        llmService.makeDecision({ symbol, timeframe, limit }),
       ]);
 
       setSnapshot(snapshotData);
@@ -50,8 +62,8 @@ const MarketAnalysis = () => {
       // decisionData는 이미 LLMDecisionResponse 형식이므로 그대로 사용
       setDecision(decisionData);
     } catch (err) {
-      console.error('Analysis failed:', err);
-      setError(err.response?.data?.detail || err.message || '분석 실패');
+      logError(err, "MarketAnalysis.handleAnalyze");
+      setError(handleApiError(err));
     } finally {
       setLoading(false);
     }
@@ -79,7 +91,7 @@ const MarketAnalysis = () => {
               type="text"
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
-              placeholder="예: 069500"
+              placeholder={`예: ${ETFSymbols.KODEX_200}`}
               className="w-full px-3 py-2 border border-gray-300 rounded-md"
             />
           </div>
@@ -99,13 +111,27 @@ const MarketAnalysis = () => {
               ))}
             </select>
           </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              표시할 개수
+            </label>
+            <input
+              type="number"
+              value={limit}
+              onChange={(e) => setLimit(parseInt(e.target.value) || 60)}
+              placeholder="60"
+              min="1"
+              max="500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            />
+          </div>
           <div className="flex items-end">
             <button
               onClick={handleAnalyze}
               disabled={loading}
               className="w-full px-6 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed"
             >
-              {loading ? '분석 중...' : '분석 시작'}
+              {loading ? "분석 중..." : "분석 시작"}
             </button>
           </div>
         </div>
@@ -122,22 +148,167 @@ const MarketAnalysis = () => {
         <div className="bg-white rounded-lg shadow p-6 mb-6">
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
-            <p className="mt-4 text-gray-600">시장 데이터를 분석하고 있습니다...</p>
+            <p className="mt-4 text-gray-600">
+              시장 데이터를 분석하고 있습니다...
+            </p>
           </div>
         </div>
       )}
 
       {!loading && snapshot && (
         <div className="space-y-6">
+          {/* 캔들 개수 및 분석 정보 표시 */}
+          {candles.length > 0 && snapshot && (
+            <div className="bg-blue-50 border border-blue-200 rounded p-3 text-sm text-blue-700 mb-4">
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  표시 중인 캔들: <strong>{candles.length}개</strong>
+                </div>
+              </div>
+
+              {/* 통계 정보 */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-gray-600 mb-3">
+                <div>
+                  지지선:{" "}
+                  <strong className="text-green-600">
+                    {(snapshot.support || []).length}개
+                  </strong>
+                </div>
+                <div>
+                  저항선:{" "}
+                  <strong className="text-red-600">
+                    {(snapshot.resistance || []).length}개
+                  </strong>
+                </div>
+                <div>
+                  Order Block:{" "}
+                  <strong className="text-green-600">
+                    {
+                      (snapshot.order_blocks || []).filter(
+                        (ob) => ob.type === "BULLISH"
+                      ).length
+                    }
+                  </strong>{" "}
+                  /{" "}
+                  <strong className="text-red-600">
+                    {
+                      (snapshot.order_blocks || []).filter(
+                        (ob) => ob.type === "BEARISH"
+                      ).length
+                    }
+                  </strong>
+                </div>
+                <div>
+                  FVG:{" "}
+                  <strong className="text-purple-600">
+                    {(snapshot.fvg_zones || []).length}개
+                  </strong>
+                  {(snapshot.fvg_zones || []).filter((fvg) => !fvg.filled)
+                    .length > 0 && (
+                    <span className="text-purple-800">
+                      {" "}
+                      (미채움:{" "}
+                      {
+                        (snapshot.fvg_zones || []).filter((fvg) => !fvg.filled)
+                          .length
+                      }
+                      개)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* 표시 옵션 토글 */}
+              <div className="border-t border-blue-200 pt-3 mt-3">
+                <div className="text-xs font-semibold text-blue-800 mb-2">
+                  차트 표시 옵션
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {/* 지지선 토글 */}
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="text-xs text-gray-700">지지선</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSupport(!showSupport)}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                        showSupport ? "bg-green-500" : "bg-gray-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          showSupport ? "translate-x-5" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </label>
+
+                  {/* 저항선 토글 */}
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="text-xs text-gray-700">저항선</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowResistance(!showResistance)}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                        showResistance ? "bg-red-500" : "bg-gray-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          showResistance ? "translate-x-5" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </label>
+
+                  {/* Order Block 토글 */}
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="text-xs text-gray-700">Order Block</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowOrderBlocks(!showOrderBlocks)}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                        showOrderBlocks ? "bg-blue-500" : "bg-gray-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          showOrderBlocks ? "translate-x-5" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </label>
+
+                  {/* FVG 토글 */}
+                  <label className="flex items-center justify-between cursor-pointer">
+                    <span className="text-xs text-gray-700">FVG</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowFVG(!showFVG)}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                        showFVG ? "bg-purple-500" : "bg-gray-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          showFVG ? "translate-x-5" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 캔들 차트 */}
           {candles.length > 0 && (
-            <CandleChart 
-              candles={candles} 
+            <CandleChart
+              candles={candles}
               timeframe={timeframe}
-              orderBlocks={snapshot.order_blocks || []}
-              fvgZones={snapshot.fvg_zones || []}
-              support={snapshot.support || []}
-              resistance={snapshot.resistance || []}
+              orderBlocks={showOrderBlocks ? snapshot.order_blocks || [] : []}
+              fvgZones={showFVG ? snapshot.fvg_zones || [] : []}
+              support={showSupport ? snapshot.support || [] : []}
+              resistance={showResistance ? snapshot.resistance || [] : []}
               swingPoints={snapshot.swing_points || []}
               height={1200}
             />
@@ -147,9 +318,7 @@ const MarketAnalysis = () => {
           <MarketSnapshot snapshot={snapshot} loading={false} />
 
           {/* LLM Decision */}
-          {decision && (
-            <LLMDecision decision={decision} loading={false} />
-          )}
+          {decision && <LLMDecision decision={decision} loading={false} />}
         </div>
       )}
 
@@ -165,4 +334,3 @@ const MarketAnalysis = () => {
 };
 
 export default MarketAnalysis;
-

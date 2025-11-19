@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { orderService } from '../services/order';
 import { tradingAccountService } from '../services/tradingAccount';
+import { handleApiError, logError } from '../utils/errorHandler';
+import { logger } from '../utils/logger';
 
 const Order = () => {
   const [formData, setFormData] = useState({
@@ -29,7 +31,7 @@ const Order = () => {
         setFormData({ ...formData, trading_account_id: accounts[0].id });
       }
     } catch (error) {
-      console.error('Failed to load trading accounts:', error);
+      logError(error, 'Order.loadTradingAccounts');
     }
   };
 
@@ -39,7 +41,7 @@ const Order = () => {
       const orderList = await orderService.getOrders();
       setOrders(orderList);
     } catch (error) {
-      console.error('Failed to load orders:', error);
+      logError(error, 'Order.loadOrders');
     } finally {
       setLoadingOrders(false);
     }
@@ -64,7 +66,8 @@ const Order = () => {
       });
       loadOrders(); // 주문 목록 새로고침
     } catch (error) {
-      alert('주문 실패: ' + (error.response?.data?.detail || error.message));
+      logError(error, 'Order.handleSubmit');
+      alert('주문 실패: ' + handleApiError(error));
     } finally {
       setLoading(false);
     }
