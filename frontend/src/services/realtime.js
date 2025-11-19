@@ -7,11 +7,14 @@ class RealtimeService {
   constructor() {
     this.ws = null;
     this.reconnectAttempts = 0;
-    this.maxReconnectAttempts = 5;
+    this.maxReconnectAttempts = Infinity; // 무한 재연결
     this.reconnectDelay = 1000; // 1초
+    this.heartbeatInterval = null; // Heartbeat 타이머
+    this.heartbeatTimeout = null; // Heartbeat 타임아웃
     this.listeners = new Map(); // 이벤트 리스너
     this.subscribedSymbols = new Set();
     this.isConnected = false;
+    this.baseUrl = null; // 재연결용 URL 저장
   }
 
   /**
@@ -23,6 +26,9 @@ class RealtimeService {
       logger.log('WebSocket이 이미 연결되어 있습니다.');
       return;
     }
+
+    // 재연결용 baseUrl 저장
+    this.baseUrl = baseUrl;
 
     // WebSocket URL 생성 (http -> ws, https -> wss)
     const wsUrl = baseUrl.replace(/^http/, 'ws') + '/api/realtime/ws';
@@ -37,6 +43,9 @@ class RealtimeService {
         this.isConnected = true;
         this.reconnectAttempts = 0;
         this._emit('connected');
+        
+        // Heartbeat 시작
+        this._startHeartbeat();
         
         // 이전 구독 종목 재구독
         this.subscribedSymbols.forEach(symbol => {
@@ -61,18 +70,18 @@ class RealtimeService {
       this.ws.onclose = () => {
         logger.log('WebSocket 연결 종료');
         this.isConnected = false;
+        this._stopHeartbeat();
         this._emit('disconnected');
         
-        // 자동 재연결 시도
-        if (this.reconnectAttempts < this.maxReconnectAttempts) {
-          this.reconnectAttempts++;
-          const delay = this.reconnectDelay * this.reconnectAttempts;
-          logger.log(`${delay}ms 후 재연결 시도 (${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
-          setTimeout(() => this.connect(baseUrl), delay);
-        } else {
-          logger.error('최대 재연결 시도 횟수 초과');
-          this._emit('reconnect_failed');
-        }
+        // 무한 재연결 (지수 백오프, 최대 30초 간격)
+        this.reconnectAttempts++;
+        const delay = Math.min(
+          this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1),
+          30000
+        );
+        logger.log(`${delay}ms 후 재연결 시도 (${this.reconnectAttempts}회)`);
+        
+        setTimeout(() => this.connect(this.baseUrl), delay);
       };
     } catch (error) {
       logger.error('WebSocket 연결 실패:', error);
@@ -84,6 +93,7 @@ class RealtimeService {
    * WebSocket 연결 종료
    */
   disconnect() {
+    this._stopHeartbeat();
     if (this.ws) {
       this.ws.close();
       this.ws = null;
@@ -135,6 +145,16 @@ class RealtimeService {
    */
   _handleMessage(message) {
     const { type, data } = message;
+
+    // Heartbeat/Pong 처리
+    if (type === 'pong' || type === 'heartbeat') {
+      // Heartbeat 타임아웃 취소
+      if (this.heartbeatTimeout) {
+        clearTimeout(this.heartbeatTimeout);
+        this.heartbeatTimeout = null;
+      }
+      return;
+    }
 
     switch (type) {
       case 'initial_data':
@@ -209,6 +229,41 @@ class RealtimeService {
           logger.error(`이벤트 리스너 에러 (${event}):`, error);
         }
       });
+    }
+  }
+
+  /**
+   * Heartbeat 시작
+   * 20초마다 ping 전송, 10초 안에 pong 안 오면 재연결
+   */
+  _startHeartbeat() {
+    this._stopHeartbeat();
+    
+    // 20초마다 ping 전송
+    this.heartbeatInterval = setInterval(() => {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ action: 'ping' }));
+        
+        // 10초 안에 pong 안 오면 재연결
+        this.heartbeatTimeout = setTimeout(() => {
+          logger.warn('Heartbeat timeout - 재연결 시도');
+          this.ws.close();
+        }, 10000);
+      }
+    }, 20000);
+  }
+
+  /**
+   * Heartbeat 중지
+   */
+  _stopHeartbeat() {
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
+    if (this.heartbeatTimeout) {
+      clearTimeout(this.heartbeatTimeout);
+      this.heartbeatTimeout = null;
     }
   }
 }

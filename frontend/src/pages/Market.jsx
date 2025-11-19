@@ -23,6 +23,9 @@ const Market = () => {
   // 설정 모달 상태
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
 
+  // WebSocket 연결 상태
+  const [wsConnectionStatus, setWsConnectionStatus] = useState("disconnected"); // 'connected', 'disconnected', 'reconnecting'
+
   // 두 ETF 데이터를 동시에 관리
   const [timeframe, setTimeframe] = useState(DEFAULT_TIMEFRAME);
 
@@ -301,6 +304,20 @@ const Market = () => {
       realtimeService.unsubscribe(ETFSymbols.KODEX_INVERSE);
     };
   }, [timeframe]);
+
+  // WebSocket 연결 상태 이벤트 리스너
+  useEffect(() => {
+    const handleConnected = () => setWsConnectionStatus("connected");
+    const handleDisconnected = () => setWsConnectionStatus("reconnecting");
+
+    realtimeService.on("connected", handleConnected);
+    realtimeService.on("disconnected", handleDisconnected);
+
+    return () => {
+      realtimeService.off("connected", handleConnected);
+      realtimeService.off("disconnected", handleDisconnected);
+    };
+  }, []);
 
   // candles와 isRealtime ref 업데이트
   useEffect(() => {
@@ -1144,6 +1161,26 @@ const Market = () => {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-white">KODEX200 분석</h1>
         <div className="flex items-center gap-4">
+          {/* WebSocket 연결 상태 표시 */}
+          <div className="flex items-center gap-2">
+            <div
+              className={`w-2 h-2 rounded-full ${
+                wsConnectionStatus === "connected"
+                  ? "bg-green-500"
+                  : wsConnectionStatus === "reconnecting"
+                  ? "bg-yellow-500 animate-pulse"
+                  : "bg-red-500"
+              }`}
+            />
+            <span className="text-sm text-gray-400">
+              {wsConnectionStatus === "connected"
+                ? "실시간 연결됨"
+                : wsConnectionStatus === "reconnecting"
+                ? "재연결 중..."
+                : "연결 끊김"}
+            </span>
+          </div>
+
           <button
             onClick={() => handleSearch()}
             disabled={kodex200Data.loading || inverseData.loading}

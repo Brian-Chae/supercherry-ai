@@ -124,7 +124,7 @@ class RealtimeService:
             db.close()
     
     async def _broadcast_price_update(self, price_data: Dict):
-        """가격 업데이트를 모든 연결된 클라이언트에 브로드캐스트"""
+        """가격 업데이트를 모든 연결된 클라이언트에 브로드캐스트 (닫힌 연결 자동 제거)"""
         if not self.active_connections:
             return
         
@@ -133,18 +133,19 @@ class RealtimeService:
             "data": price_data
         }
         
-        # 모든 연결에 메시지 전송
+        # 모든 연결에 메시지 전송 및 닫힌 연결 추적
         disconnected = set()
         for connection in self.active_connections:
             try:
                 await connection.send_json(message)
             except Exception as e:
-                logger.warning(f"메시지 전송 실패: {e}")
+                logger.debug(f"메시지 전송 실패 (연결 닫힘): {e}")
                 disconnected.add(connection)
         
-        # 연결 끊어진 클라이언트 제거
-        for connection in disconnected:
-            await self.disconnect(connection)
+        # 닫힌 연결 일괄 제거
+        if disconnected:
+            self.active_connections -= disconnected
+            logger.info(f"{len(disconnected)}개의 닫힌 연결 제거됨. 현재 연결 수: {len(self.active_connections)}")
     
     async def _update_loop(self):
         """주기적으로 가격 업데이트"""
