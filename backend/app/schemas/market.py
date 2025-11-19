@@ -24,6 +24,19 @@ class CandleResponse(CandleBase):
     timeframe: Timeframe
     created_at: datetime
     updated_at: Optional[datetime] = None
+    
+    # 기술적 지표
+    ema_10: Optional[float] = None
+    ema_20: Optional[float] = None
+    ema_50: Optional[float] = None
+    rsi_14: Optional[float] = None
+    atr_14: Optional[float] = None
+    macd_line: Optional[float] = None
+    macd_signal: Optional[float] = None
+    macd_histogram: Optional[float] = None
+    bb_upper: Optional[float] = None
+    bb_middle: Optional[float] = None
+    bb_lower: Optional[float] = None
 
     class Config:
         from_attributes = True
@@ -87,6 +100,7 @@ class MarketSnapshotResponse(BaseModel):
     rsi: Optional[float] = None
     ema: Optional[float] = None
     atr: Optional[float] = None
+    ema_series: Dict[str, List[Optional[float]]] = {}  # EMA 시리즈 (ema_20, ema_50, ema_200)
     support: List[float] = []
     resistance: List[float] = []
     market_structure: Dict[str, int] = {}

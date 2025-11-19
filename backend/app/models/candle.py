@@ -20,6 +20,19 @@ class Candle(Base):
     close = Column(Numeric(precision=20, scale=4), nullable=False)
     volume = Column(Numeric(precision=20, scale=4), nullable=False)
     
+    # 기술적 지표
+    ema_10 = Column(Numeric(precision=20, scale=4), nullable=True)
+    ema_20 = Column(Numeric(precision=20, scale=4), nullable=True)
+    ema_50 = Column(Numeric(precision=20, scale=4), nullable=True)
+    rsi_14 = Column(Numeric(precision=20, scale=4), nullable=True)
+    atr_14 = Column(Numeric(precision=20, scale=4), nullable=True)
+    macd_line = Column(Numeric(precision=20, scale=4), nullable=True)
+    macd_signal = Column(Numeric(precision=20, scale=4), nullable=True)
+    macd_histogram = Column(Numeric(precision=20, scale=4), nullable=True)
+    bb_upper = Column(Numeric(precision=20, scale=4), nullable=True)
+    bb_middle = Column(Numeric(precision=20, scale=4), nullable=True)
+    bb_lower = Column(Numeric(precision=20, scale=4), nullable=True)
+    
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
