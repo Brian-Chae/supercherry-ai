@@ -81,4 +81,34 @@ class SystemSettingsService:
             value_type="string",
             description="Google Gemini 모델명 (gemini-2.5-pro, gemini-2.5-flash 등)"
         )
+    
+    def get_daily_analysis_schedule_hour(self) -> int:
+        """일일 분석 스케줄 시간(시) 조회"""
+        return self.get_setting("daily_analysis_schedule_hour", default=18)
+    
+    def set_daily_analysis_schedule_hour(self, hour: int) -> SystemSettings:
+        """일일 분석 스케줄 시간(시) 설정"""
+        if not (0 <= hour <= 23):
+            raise ValueError("시간은 0-23 사이의 값이어야 합니다.")
+        return self.set_setting(
+            key="daily_analysis_schedule_hour",
+            value=hour,
+            value_type="integer",
+            description="일일 분석 자동 실행 시간(시) - 기본값: 18"
+        )
+    
+    def get_daily_analysis_schedule_minute(self) -> int:
+        """일일 분석 스케줄 시간(분) 조회"""
+        return self.get_setting("daily_analysis_schedule_minute", default=0)
+    
+    def set_daily_analysis_schedule_minute(self, minute: int) -> SystemSettings:
+        """일일 분석 스케줄 시간(분) 설정"""
+        if not (0 <= minute <= 59):
+            raise ValueError("분은 0-59 사이의 값이어야 합니다.")
+        return self.set_setting(
+            key="daily_analysis_schedule_minute",
+            value=minute,
+            value_type="integer",
+            description="일일 분석 자동 실행 시간(분) - 기본값: 0"
+        )
 

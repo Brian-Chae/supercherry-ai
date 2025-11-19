@@ -43,3 +43,16 @@ class GeminiAPIKeyResponse(BaseModel):
     api_key_set: bool  # API Key가 설정되어 있는지 여부 (보안상 실제 Key는 반환하지 않음)
     model: str
     key_preview: Optional[str] = None  # 마스킹된 Key 미리보기 (예: "AIzaSy...xxxx")
+
+
+class DailyAnalysisScheduleUpdate(BaseModel):
+    """일일 분석 스케줄 시간 업데이트"""
+    hour: int  # 0-23
+    minute: int  # 0-59
+
+
+class DailyAnalysisScheduleResponse(BaseModel):
+    """일일 분석 스케줄 시간 응답"""
+    hour: int
+    minute: int
+    is_running: bool  # 스케줄러 실행 여부

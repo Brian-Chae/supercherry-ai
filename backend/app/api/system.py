@@ -11,8 +11,11 @@ from app.schemas.system_settings import (
     SystemSettingsUpdate,
     SystemSettingsResponse,
     GeminiAPIKeyUpdate,
-    GeminiAPIKeyResponse
+    GeminiAPIKeyResponse,
+    DailyAnalysisScheduleResponse,
+    DailyAnalysisScheduleUpdate
 )
+from app.services.daily_analysis_scheduler import get_daily_analysis_scheduler
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 
@@ -157,5 +160,49 @@ def update_gemini_api_key(
         api_key_set=True,
         model=model,
         key_preview=key_preview
+    )
+
+
+@router.get("/daily-analysis-schedule", response_model=DailyAnalysisScheduleResponse)
+def get_daily_analysis_schedule(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """일일 분석 스케줄 시간 조회"""
+    settings_service = SystemSettingsService(db)
+    hour = settings_service.get_daily_analysis_schedule_hour()
+    minute = settings_service.get_daily_analysis_schedule_minute()
+    
+    scheduler = get_daily_analysis_scheduler()
+    
+    return DailyAnalysisScheduleResponse(
+        hour=hour,
+        minute=minute,
+        is_running=scheduler.is_running
+    )
+
+
+@router.put("/daily-analysis-schedule", response_model=DailyAnalysisScheduleResponse)
+def update_daily_analysis_schedule(
+    schedule_update: DailyAnalysisScheduleUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """일일 분석 스케줄 시간 설정"""
+    settings_service = SystemSettingsService(db)
+    
+    # 시간 설정 저장
+    settings_service.set_daily_analysis_schedule_hour(schedule_update.hour)
+    settings_service.set_daily_analysis_schedule_minute(schedule_update.minute)
+    
+    # 스케줄러 업데이트
+    scheduler = get_daily_analysis_scheduler()
+    if scheduler.is_running:
+        scheduler._update_schedule()
+    
+    return DailyAnalysisScheduleResponse(
+        hour=schedule_update.hour,
+        minute=schedule_update.minute,
+        is_running=scheduler.is_running
     )
 
