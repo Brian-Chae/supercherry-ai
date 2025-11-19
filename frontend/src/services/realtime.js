@@ -1,3 +1,5 @@
+import { logger } from '../utils/logger';
+
 /**
  * 실시간 데이터 WebSocket 서비스
  */
@@ -18,20 +20,20 @@ class RealtimeService {
    */
   connect(baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000') {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      console.log('WebSocket이 이미 연결되어 있습니다.');
+      logger.log('WebSocket이 이미 연결되어 있습니다.');
       return;
     }
 
     // WebSocket URL 생성 (http -> ws, https -> wss)
     const wsUrl = baseUrl.replace(/^http/, 'ws') + '/api/realtime/ws';
     
-    console.log('WebSocket 연결 시도:', wsUrl);
+    logger.log('WebSocket 연결 시도:', wsUrl);
     
     try {
       this.ws = new WebSocket(wsUrl);
       
       this.ws.onopen = () => {
-        console.log('WebSocket 연결 성공');
+        logger.log('WebSocket 연결 성공');
         this.isConnected = true;
         this.reconnectAttempts = 0;
         this._emit('connected');
@@ -47,17 +49,17 @@ class RealtimeService {
           const message = JSON.parse(event.data);
           this._handleMessage(message);
         } catch (error) {
-          console.error('WebSocket 메시지 파싱 에러:', error);
+          logger.error('WebSocket 메시지 파싱 에러:', error);
         }
       };
       
       this.ws.onerror = (error) => {
-        console.error('WebSocket 에러:', error);
+        logger.error('WebSocket 에러:', error);
         this._emit('error', error);
       };
       
       this.ws.onclose = () => {
-        console.log('WebSocket 연결 종료');
+        logger.log('WebSocket 연결 종료');
         this.isConnected = false;
         this._emit('disconnected');
         
@@ -65,15 +67,15 @@ class RealtimeService {
         if (this.reconnectAttempts < this.maxReconnectAttempts) {
           this.reconnectAttempts++;
           const delay = this.reconnectDelay * this.reconnectAttempts;
-          console.log(`${delay}ms 후 재연결 시도 (${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+          logger.log(`${delay}ms 후 재연결 시도 (${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
           setTimeout(() => this.connect(baseUrl), delay);
         } else {
-          console.error('최대 재연결 시도 횟수 초과');
+          logger.error('최대 재연결 시도 횟수 초과');
           this._emit('reconnect_failed');
         }
       };
     } catch (error) {
-      console.error('WebSocket 연결 실패:', error);
+      logger.error('WebSocket 연결 실패:', error);
       this._emit('error', error);
     }
   }
@@ -96,7 +98,7 @@ class RealtimeService {
    */
   subscribe(symbol) {
     if (!this.isConnected || !this.ws) {
-      console.warn('WebSocket이 연결되지 않았습니다. 연결 후 구독하세요.');
+      logger.warn('WebSocket이 연결되지 않았습니다. 연결 후 구독하세요.');
       return;
     }
 
@@ -146,22 +148,22 @@ class RealtimeService {
         break;
       
       case 'subscribed':
-        console.log(`종목 구독 완료: ${data.symbol}`);
+        logger.log(`종목 구독 완료: ${data.symbol}`);
         this._emit('subscribed', data.symbol);
         break;
       
       case 'unsubscribed':
-        console.log(`종목 구독 해제 완료: ${data.symbol}`);
+        logger.log(`종목 구독 해제 완료: ${data.symbol}`);
         this._emit('unsubscribed', data.symbol);
         break;
       
       case 'error':
-        console.error('WebSocket 에러:', data.message);
+        logger.error('WebSocket 에러:', data.message);
         this._emit('error', data);
         break;
       
       default:
-        console.warn('알 수 없는 메시지 타입:', type);
+        logger.warn('알 수 없는 메시지 타입:', type);
     }
   }
 
@@ -204,7 +206,7 @@ class RealtimeService {
         try {
           callback(...args);
         } catch (error) {
-          console.error(`이벤트 리스너 에러 (${event}):`, error);
+          logger.error(`이벤트 리스너 에러 (${event}):`, error);
         }
       });
     }
