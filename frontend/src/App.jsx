@@ -33,7 +33,7 @@ const AppRoutes = () => {
   }, [logout, navigate]);
 
   if (loading) {
-    return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
+    return <div className="dark flex items-center justify-center min-h-screen bg-black text-white">Loading...</div>;
   }
 
   return (

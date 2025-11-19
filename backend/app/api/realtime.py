@@ -38,10 +38,10 @@ async def websocket_endpoint(websocket: WebSocket):
                 # 클라이언트로부터 메시지 수신
                 data = await websocket.receive_text()
                 message = json.loads(data)
-                
+
                 action = message.get("action")
                 symbol = message.get("symbol")
-                
+
                 if action == "subscribe" and symbol:
                     await realtime_service.subscribe(symbol)
                     await websocket.send_json({
@@ -59,7 +59,10 @@ async def websocket_endpoint(websocket: WebSocket):
                         "type": "error",
                         "message": f"Invalid action: {action}"
                     })
-                    
+
+            except WebSocketDisconnect:
+                # WebSocket 연결 해제 시 상위로 전파
+                raise
             except json.JSONDecodeError:
                 await websocket.send_json({
                     "type": "error",

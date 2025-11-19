@@ -40,11 +40,11 @@ const formatDate = (date, tf) => {
 };
 
 const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, showMACD = true, height = 800, orderBlocks = [], fvgZones = [], support = [], resistance = [], swingPoints = [] }) => {
-  // 높이 분할: 캔들 차트 40%, 거래량 차트 20%, RSI 차트 20%, MACD 차트 20%
-  const candleHeight = showVolume || showRSI || showMACD ? Math.floor(height * 0.4) : height;
+  // 높이 분할: 캔들 차트 67.5%, 거래량 차트 20%, RSI 차트 40%, MACD 차트 40%
+  const candleHeight = showVolume || showRSI || showMACD ? Math.floor(height * 0.675) : height;
   const volumeHeight = showVolume ? Math.floor(height * 0.2) : 0;
-  const rsiHeight = showRSI ? Math.floor(height * 0.2) : 0;
-  const macdHeight = showMACD ? Math.floor(height * 0.2) : 0;
+  const rsiHeight = showRSI ? Math.floor(height * 0.4) : 0;
+  const macdHeight = showMACD ? Math.floor(height * 0.4) : 0;
 
   // 캔들 데이터를 차트 형식으로 변환
   const chartData = useMemo(() => {
@@ -159,55 +159,55 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
     const relatedFVG = fvgAreas?.find(fvg => fvg.index === dataIndex);
     
     return (
-      <div className="bg-white p-3 border border-gray-300 rounded shadow-lg max-w-xs">
-        <p className="font-semibold mb-2">{data.date}</p>
+      <div className="bg-black border border-gray-700 rounded shadow-lg max-w-xs text-white">
+        <p className="font-semibold mb-2 text-white">{data.date}</p>
         <div className="space-y-1 text-sm">
           <div className="flex justify-between gap-4">
-            <span className="text-gray-500">시가:</span>
-            <span className="font-medium">{data.open?.toLocaleString()}원</span>
+            <span className="text-gray-400">시가:</span>
+            <span className="font-medium text-white">{data.open?.toLocaleString()}원</span>
           </div>
           <div className="flex justify-between gap-4">
-            <span className="text-gray-500">고가:</span>
-            <span className="font-medium text-red-600">{data.high?.toLocaleString()}원</span>
+            <span className="text-gray-400">고가:</span>
+            <span className="font-medium text-red-400">{data.high?.toLocaleString()}원</span>
           </div>
           <div className="flex justify-between gap-4">
-            <span className="text-gray-500">저가:</span>
-            <span className="font-medium text-blue-600">{data.low?.toLocaleString()}원</span>
+            <span className="text-gray-400">저가:</span>
+            <span className="font-medium text-blue-400">{data.low?.toLocaleString()}원</span>
           </div>
           <div className="flex justify-between gap-4">
-            <span className="text-gray-500">종가:</span>
-            <span className={`font-medium ${data.isUp ? 'text-red-600' : 'text-blue-600'}`}>
+            <span className="text-gray-400">종가:</span>
+            <span className={`font-medium ${data.isUp ? 'text-red-400' : 'text-blue-400'}`}>
               {data.close?.toLocaleString()}원
             </span>
           </div>
           {showVolume && (
-            <div className="flex justify-between gap-4 border-t pt-1 mt-1">
-              <span className="text-gray-500">거래량:</span>
-              <span className="font-medium">{data.volume?.toLocaleString()}</span>
+            <div className="flex justify-between gap-4 border-t border-gray-700 pt-1 mt-1">
+              <span className="text-gray-400">거래량:</span>
+              <span className="font-medium text-white">{data.volume?.toLocaleString()}</span>
             </div>
           )}
           
           {/* EMA 값 표시 */}
           {(data.ema10 !== null || data.ema20 !== null || data.ema50 !== null) && (
-            <div className="border-t pt-2 mt-2">
-              <p className="font-semibold text-xs mb-1 text-gray-700">이동평균선 (EMA)</p>
+            <div className="border-t border-gray-700 pt-2 mt-2">
+              <p className="font-semibold text-xs mb-1 text-gray-300">이동평균선 (EMA)</p>
               <div className="space-y-0.5 text-xs">
                 {data.ema10 !== null && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-purple-500">EMA(10):</span>
-                    <span className="font-medium text-purple-600">{data.ema10?.toLocaleString()}원</span>
+                    <span className="text-purple-400">EMA(10):</span>
+                    <span className="font-medium text-purple-300">{data.ema10?.toLocaleString()}원</span>
                   </div>
                 )}
                 {data.ema20 !== null && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-orange-500">EMA(20):</span>
-                    <span className="font-medium text-orange-600">{data.ema20?.toLocaleString()}원</span>
+                    <span className="text-orange-400">EMA(20):</span>
+                    <span className="font-medium text-orange-300">{data.ema20?.toLocaleString()}원</span>
                   </div>
                 )}
                 {data.ema50 !== null && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-green-500">EMA(50):</span>
-                    <span className="font-medium text-green-600">{data.ema50?.toLocaleString()}원</span>
+                    <span className="text-green-400">EMA(50):</span>
+                    <span className="font-medium text-green-300">{data.ema50?.toLocaleString()}원</span>
                   </div>
                 )}
               </div>
@@ -216,25 +216,25 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
           
           {/* 볼린저밴드 값 표시 */}
           {(data.bbUpper !== null || data.bbMiddle !== null || data.bbLower !== null) && (
-            <div className="border-t pt-2 mt-2">
-              <p className="font-semibold text-xs mb-1 text-gray-700">볼린저밴드 (20,2)</p>
+            <div className="border-t border-gray-700 pt-2 mt-2">
+              <p className="font-semibold text-xs mb-1 text-gray-300">볼린저밴드 (20,2)</p>
               <div className="space-y-0.5 text-xs">
                 {data.bbUpper !== null && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-gray-500">상단:</span>
-                    <span className="font-medium text-gray-600">{data.bbUpper?.toLocaleString()}원</span>
+                    <span className="text-gray-400">상단:</span>
+                    <span className="font-medium text-gray-300">{data.bbUpper?.toLocaleString()}원</span>
                   </div>
                 )}
                 {data.bbMiddle !== null && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-gray-500">중간:</span>
-                    <span className="font-medium text-gray-600">{data.bbMiddle?.toLocaleString()}원</span>
+                    <span className="text-gray-400">중간:</span>
+                    <span className="font-medium text-gray-300">{data.bbMiddle?.toLocaleString()}원</span>
                   </div>
                 )}
                 {data.bbLower !== null && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-gray-500">하단:</span>
-                    <span className="font-medium text-gray-600">{data.bbLower?.toLocaleString()}원</span>
+                    <span className="text-gray-400">하단:</span>
+                    <span className="font-medium text-gray-300">{data.bbLower?.toLocaleString()}원</span>
                   </div>
                 )}
               </div>
@@ -243,22 +243,22 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
           
           {/* Order Block 정보 */}
           {relatedOB && (
-            <div className="border-t pt-2 mt-2">
-              <p className="font-semibold text-xs mb-1 text-gray-700">
+            <div className="border-t border-gray-700 pt-2 mt-2">
+              <p className="font-semibold text-xs mb-1 text-gray-300">
                 Order Block ({relatedOB.type === 'BULLISH' ? '상승' : '하락'})
               </p>
               <div className="space-y-0.5 text-xs">
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-500">상단:</span>
-                  <span className="font-medium">{Math.round(relatedOB.y2).toLocaleString()}원</span>
+                  <span className="text-gray-400">상단:</span>
+                  <span className="font-medium text-white">{Math.round(relatedOB.y2).toLocaleString()}원</span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-500">하단:</span>
-                  <span className="font-medium">{Math.round(relatedOB.y1).toLocaleString()}원</span>
+                  <span className="text-gray-400">하단:</span>
+                  <span className="font-medium text-white">{Math.round(relatedOB.y1).toLocaleString()}원</span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-500">상태:</span>
-                  <span className={`font-medium ${relatedOB.filled ? 'text-gray-500' : 'text-green-600'}`}>
+                  <span className="text-gray-400">상태:</span>
+                  <span className={`font-medium ${relatedOB.filled ? 'text-gray-500' : 'text-green-400'}`}>
                     {relatedOB.filled ? '채움됨' : '미채움'}
                   </span>
                 </div>
@@ -268,33 +268,33 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
           
           {/* FVG 정보 */}
           {relatedFVG && (
-            <div className="border-t pt-2 mt-2">
-              <p className="font-semibold text-xs mb-1 text-purple-700">
+            <div className="border-t border-gray-700 pt-2 mt-2">
+              <p className="font-semibold text-xs mb-1 text-purple-300">
                 FVG ({relatedFVG.type === 'BULLISH' ? '상승' : '하락'})
               </p>
               <div className="space-y-0.5 text-xs">
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-500">상단:</span>
-                  <span className="font-medium">{Math.round(relatedFVG.y2).toLocaleString()}원</span>
+                  <span className="text-gray-400">상단:</span>
+                  <span className="font-medium text-white">{Math.round(relatedFVG.y2).toLocaleString()}원</span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-500">하단:</span>
-                  <span className="font-medium">{Math.round(relatedFVG.y1).toLocaleString()}원</span>
+                  <span className="text-gray-400">하단:</span>
+                  <span className="font-medium text-white">{Math.round(relatedFVG.y1).toLocaleString()}원</span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-500">채움 비율:</span>
+                  <span className="text-gray-400">채움 비율:</span>
                   <span className={`font-medium ${
-                    relatedFVG.fill_ratio === 0 ? 'text-purple-600' : 
-                    relatedFVG.fill_ratio < 1 ? 'text-orange-600' : 
+                    relatedFVG.fill_ratio === 0 ? 'text-purple-400' : 
+                    relatedFVG.fill_ratio < 1 ? 'text-orange-400' : 
                     'text-gray-500'
                   }`}>
                     {Math.round((relatedFVG.fill_ratio || 0) * 100)}%
                   </span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-500">상태:</span>
+                  <span className="text-gray-400">상태:</span>
                   <span className={`font-medium ${
-                    relatedFVG.filled || (relatedFVG.fill_ratio || 0) >= 1 ? 'text-gray-500' : 'text-purple-600'
+                    relatedFVG.filled || (relatedFVG.fill_ratio || 0) >= 1 ? 'text-gray-500' : 'text-purple-400'
                   }`}>
                     {relatedFVG.filled || (relatedFVG.fill_ratio || 0) >= 1 ? '완전 채움' : 
                      (relatedFVG.fill_ratio || 0) > 0 ? '부분 채움' : '미채움'}
@@ -378,8 +378,8 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
 
   if (!candles || candles.length === 0) {
     return (
-      <div className="bg-white rounded-lg shadow p-6">
-        <p className="text-gray-500 text-center py-8">캔들 데이터가 없습니다.</p>
+      <div className="bg-black border border-gray-800 rounded-lg shadow p-6">
+        <p className="text-gray-400 text-center py-8">캔들 데이터가 없습니다.</p>
       </div>
     );
   }
@@ -610,11 +610,11 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
     let color, bgColor, label;
     if (swingPointPattern === "HH" || swingPointPattern === "HL") {
       color = "#22c55e";
-      bgColor = "#dcfce7";
+      bgColor = "#1a2e1a";
       label = swingPointPattern;
     } else if (swingPointPattern === "LH" || swingPointPattern === "LL") {
       color = "#ef4444";
-      bgColor = "#fee2e2";
+      bgColor = "#2e1a1a";
       label = swingPointPattern;
     } else {
       return null;
@@ -701,12 +701,12 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className="bg-white p-3 border border-gray-300 rounded shadow-lg">
-          <p className="font-semibold mb-2">{data.date}</p>
+        <div className="bg-black p-3 border border-gray-700 rounded shadow-lg text-white">
+          <p className="font-semibold mb-2 text-white">{data.date}</p>
           <div className="text-sm">
             <div className="flex justify-between gap-4">
-              <span className="text-gray-500">거래량:</span>
-              <span className="font-medium">{data.volume?.toLocaleString()}</span>
+              <span className="text-gray-400">거래량:</span>
+              <span className="font-medium text-white">{data.volume?.toLocaleString()}</span>
             </div>
           </div>
         </div>
@@ -716,8 +716,8 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
   };
 
   return (
-    <div className="bg-white rounded-lg shadow p-6">
-      <h3 className="text-lg font-semibold mb-4">캔들 차트</h3>
+    <div className="bg-black border border-gray-800 rounded-lg shadow p-6">
+      <h3 className="text-lg font-semibold mb-4 text-white">캔들 차트</h3>
       
       {/* 캔들 차트 (위쪽) */}
       <div className="mb-2">
@@ -727,10 +727,10 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
             margin={{ top: 5, right: 30, left: 60, bottom: 0 }}
             syncId="candle-chart-sync"
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+            <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
             <XAxis
               dataKey="date"
-              tick={{ fontSize: 12 }}
+              tick={{ fontSize: 12, fill: '#9ca3af' }}
               angle={-45}
               textAnchor="end"
               height={60}
@@ -743,12 +743,12 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
             <YAxis
               yAxisId="price"
               domain={[priceRange.min, priceRange.max]}
-              tick={{ fontSize: 12 }}
+              tick={{ fontSize: 12, fill: '#9ca3af' }}
               tickFormatter={(value) => `${value.toLocaleString()}`}
             />
             <Tooltip 
               content={<CustomTooltip />}
-              cursor={{ stroke: '#94a3b8', strokeWidth: 1, strokeDasharray: '3 3' }}
+              cursor={{ stroke: '#6b7280', strokeWidth: 1, strokeDasharray: '3 3' }}
               labelFormatter={(label) => label}
             />
             <Legend />
@@ -1001,17 +1001,17 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
 
       {/* 거래량 차트 (중간) */}
       {showVolume && volumeHeight > 0 && (
-        <div className="border-t border-gray-200 pt-2">
+        <div className="border-t border-gray-800 pt-2">
           <ResponsiveContainer width="100%" height={volumeHeight}>
             <ComposedChart
               data={chartData}
               margin={{ top: 10, right: 30, left: 60, bottom: 0 }}
               syncId="candle-chart-sync"
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
               <XAxis
                 dataKey="date"
-                tick={{ fontSize: 12 }}
+                tick={{ fontSize: 12, fill: '#9ca3af' }}
                 angle={-45}
                 textAnchor="end"
                 height={60}
@@ -1024,7 +1024,7 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
               <YAxis
                 yAxisId="volume"
                 domain={[volumeRange.min, volumeRange.max]}
-                tick={{ fontSize: 13 }}
+                tick={{ fontSize: 13, fill: '#9ca3af' }}
                 tickFormatter={(value) => `${(value / 1000).toFixed(0)}K`}
                 width={60}
                 padding={{ top: 10, bottom: 10 }}
@@ -1060,17 +1060,18 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
 
       {/* RSI 차트 */}
       {showRSI && rsiHeight > 0 && (
-        <div className="border-t border-gray-200 pt-2">
+        <div className="border-t border-gray-800 pt-2">
           <ResponsiveContainer width="100%" height={rsiHeight}>
             <ComposedChart
               data={chartData}
-              margin={{ top: 15, right: 30, left: 60, bottom: 15 }}
+              margin={{ top: 10, right: 30, left: 60, bottom: 10 }}
               syncId="candle-chart-sync"
+              key={`rsi-${chartData.length > 0 ? chartData[chartData.length - 1]?.timestamp : 'empty'}`}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
               <XAxis
                 dataKey="date"
-                tick={{ fontSize: 12 }}
+                tick={{ fontSize: 12, fill: '#9ca3af' }}
                 angle={-45}
                 textAnchor="end"
                 height={60}
@@ -1083,31 +1084,32 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
               <YAxis
                 yAxisId="rsi"
                 domain={[0, 100]}
-                tick={{ fontSize: 13 }}
+                tick={{ fontSize: 13, fill: '#9ca3af' }}
                 tickFormatter={(value) => `${value}`}
                 width={60}
-                padding={{ top: 15, bottom: 15 }}
+                padding={{ top: 5, bottom: 5 }}
                 interval={0}
               />
               <Legend 
                 verticalAlign="top"
-                height={36}
+                height={24}
                 iconType="line"
+                wrapperStyle={{ fontSize: '12px' }}
               />
               <Tooltip 
                 content={({ active, payload }) => {
                   if (active && payload && payload.length) {
                     const data = payload[0].payload;
                     return (
-                      <div className="bg-white p-3 border border-gray-300 rounded shadow-lg">
-                        <p className="font-semibold mb-2">{data.date}</p>
+                      <div className="bg-black p-3 border border-gray-700 rounded shadow-lg text-white">
+                        <p className="font-semibold mb-2 text-white">{data.date}</p>
                         <div className="text-sm space-y-1">
                           <div className="flex justify-between gap-4">
-                            <span className="text-gray-500">RSI(14):</span>
+                            <span className="text-gray-400">RSI(14):</span>
                             <span className={`font-medium ${
-                              data.rsi >= 70 ? 'text-red-600' : 
-                              data.rsi <= 30 ? 'text-blue-600' : 
-                              'text-gray-700'
+                              data.rsi >= 70 ? 'text-red-400' : 
+                              data.rsi <= 30 ? 'text-blue-400' : 
+                              'text-gray-300'
                             }`}>
                               {data.rsi ? data.rsi.toFixed(2) : 'N/A'}
                             </span>
@@ -1121,13 +1123,15 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
               />
               
               {/* RSI 기준선 (70, 50, 30) */}
-              <ReferenceArea yAxisId="rsi" y1={70} y2={100} fill="rgba(239, 68, 68, 0.1)" />
-              <ReferenceArea yAxisId="rsi" y1={30} y2={0} fill="rgba(59, 130, 246, 0.1)" />
+              {/* RSI 70 이상: 옅은 빨간색 백그라운드 */}
+              <ReferenceArea yAxisId="rsi" y1={70} y2={100} fill="rgba(239, 68, 68, 0.2)" />
+              {/* RSI 30 미만: 옅은 파란색 백그라운드 */}
+              <ReferenceArea yAxisId="rsi" y1={0} y2={30} fill="rgba(59, 130, 246, 0.2)" />
               
               {/* RSI 수평선 (70, 50, 30) */}
-              <ReferenceLine yAxisId="rsi" y={70} stroke="#9ca3af" strokeWidth={1} strokeDasharray="5 5" />
+              <ReferenceLine yAxisId="rsi" y={70} stroke="#ef4444" strokeWidth={1.5} strokeDasharray="5 5" />
               <ReferenceLine yAxisId="rsi" y={50} stroke="#9ca3af" strokeWidth={1} strokeDasharray="5 5" />
-              <ReferenceLine yAxisId="rsi" y={30} stroke="#9ca3af" strokeWidth={1} strokeDasharray="5 5" />
+              <ReferenceLine yAxisId="rsi" y={30} stroke="#3b82f6" strokeWidth={1.5} strokeDasharray="5 5" />
               
               {/* RSI 라인 차트 */}
               <Line
@@ -1139,6 +1143,8 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
                 dot={false}
                 name="RSI(14)"
                 connectNulls={true}
+                isAnimationActive={false}
+                animationDuration={0}
               />
             </ComposedChart>
           </ResponsiveContainer>
@@ -1147,17 +1153,18 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
 
       {/* MACD 차트 (맨 아래) */}
       {showMACD && macdHeight > 0 && (
-        <div className="border-t border-gray-200 pt-2">
+        <div className="border-t border-gray-800 pt-2">
           <ResponsiveContainer width="100%" height={macdHeight}>
             <ComposedChart
               data={chartData}
-              margin={{ top: 15, right: 30, left: 60, bottom: 15 }}
+              margin={{ top: 10, right: 30, left: 60, bottom: 10 }}
               syncId="candle-chart-sync"
+              key={`macd-${chartData.length > 0 ? chartData[chartData.length - 1]?.timestamp : 'empty'}`}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
               <XAxis
                 dataKey="date"
-                tick={{ fontSize: 12 }}
+                tick={{ fontSize: 12, fill: '#9ca3af' }}
                 angle={-45}
                 textAnchor="end"
                 height={60}
@@ -1169,45 +1176,46 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
               <YAxis
                 yAxisId="macd"
                 domain={[macdRange.min, macdRange.max]}
-                tick={{ fontSize: 13 }}
+                tick={{ fontSize: 13, fill: '#9ca3af' }}
                 tickFormatter={(value) => value.toFixed(2)}
                 width={60}
-                padding={{ top: 15, bottom: 15 }}
+                padding={{ top: 5, bottom: 5 }}
               />
               <Legend 
                 verticalAlign="top"
-                height={36}
+                height={24}
                 iconType="line"
+                wrapperStyle={{ fontSize: '12px' }}
               />
               <Tooltip 
                 content={({ active, payload }) => {
                   if (active && payload && payload.length) {
                     const data = payload[0].payload;
                     return (
-                      <div className="bg-white p-3 border border-gray-300 rounded shadow-lg">
-                        <p className="font-semibold mb-2">{data.date}</p>
+                      <div className="bg-black p-3 border border-gray-700 rounded shadow-lg text-white">
+                        <p className="font-semibold mb-2 text-white">{data.date}</p>
                         <div className="text-sm space-y-1">
                           {data.macdLine !== null && (
                             <div className="flex justify-between gap-4">
-                              <span className="text-gray-500">MACD(12,26):</span>
-                              <span className="font-medium text-blue-600">
+                              <span className="text-gray-400">MACD(12,26):</span>
+                              <span className="font-medium text-blue-400">
                                 {data.macdLine.toFixed(4)}
                               </span>
                             </div>
                           )}
                           {data.macdSignal !== null && (
                             <div className="flex justify-between gap-4">
-                              <span className="text-gray-500">Signal(9):</span>
-                              <span className="font-medium text-orange-600">
+                              <span className="text-gray-400">Signal(9):</span>
+                              <span className="font-medium text-orange-400">
                                 {data.macdSignal.toFixed(4)}
                               </span>
                             </div>
                           )}
                           {data.macdHistogram !== null && (
                             <div className="flex justify-between gap-4">
-                              <span className="text-gray-500">Histogram:</span>
+                              <span className="text-gray-400">Histogram:</span>
                               <span className={`font-medium ${
-                                data.macdHistogram >= 0 ? 'text-green-600' : 'text-red-600'
+                                data.macdHistogram >= 0 ? 'text-green-400' : 'text-red-400'
                               }`}>
                                 {data.macdHistogram.toFixed(4)}
                               </span>
@@ -1231,6 +1239,8 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
                 name="Histogram"
                 fill="#16a34a"
                 barSize={20}
+                isAnimationActive={false}
+                animationDuration={0}
                 shape={(props) => {
                   const { payload, x, y, width, height } = props;
                   if (!payload || payload.macdHistogram === null || payload.macdHistogram < 0) return null;
@@ -1257,6 +1267,8 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
                 barSize={20}
                 opacity={0.85}
                 legendType="none"
+                isAnimationActive={false}
+                animationDuration={0}
               />
               
               {/* MACD Line */}
@@ -1269,6 +1281,8 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
                 dot={false}
                 name="MACD(12,26)"
                 connectNulls={true}
+                isAnimationActive={false}
+                animationDuration={0}
               />
               
               {/* Signal Line */}
@@ -1281,6 +1295,8 @@ const CandleChart = ({ candles, timeframe, showVolume = true, showRSI = true, sh
                 dot={false}
                 name="Signal(9)"
                 connectNulls={true}
+                isAnimationActive={false}
+                animationDuration={0}
               />
             </ComposedChart>
           </ResponsiveContainer>

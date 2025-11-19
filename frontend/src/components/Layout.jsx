@@ -25,9 +25,9 @@ const Layout = ({ children }) => {
   ];
 
   return (
-    <div className="flex h-screen bg-gray-100">
+    <div className="dark flex h-screen bg-black text-white">
       {/* Sidebar */}
-      <aside className="w-64 bg-gray-800 text-white">
+      <aside className="w-64 bg-black border-r border-gray-800 text-white">
         <div className="p-4">
           <h1 className="text-xl font-bold">ETF 자동매매</h1>
         </div>
@@ -36,8 +36,8 @@ const Layout = ({ children }) => {
             <Link
               key={item.path}
               to={item.path}
-              className={`flex items-center px-4 py-3 hover:bg-gray-700 ${
-                location.pathname === item.path ? 'bg-gray-700' : ''
+              className={`flex items-center px-4 py-3 hover:bg-gray-900 ${
+                location.pathname === item.path ? 'bg-gray-900' : ''
               }`}
             >
               <span className="mr-3">{item.icon}</span>
@@ -50,15 +50,15 @@ const Layout = ({ children }) => {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Header */}
-        <header className="bg-white shadow-sm p-4 flex justify-between items-center">
-          <h2 className="text-lg font-semibold">
+        <header className="bg-black border-b border-gray-800 shadow-sm p-4 flex justify-between items-center">
+          <h2 className="text-lg font-semibold text-white">
             {menuItems.find(item => item.path === location.pathname)?.label || '대시보드'}
           </h2>
           <div className="flex items-center gap-4">
-            <span className="text-sm text-gray-600">{user?.username}</span>
+            <span className="text-sm text-gray-300">{user?.username}</span>
             <button
               onClick={handleLogout}
-              className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
+              className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
             >
               로그아웃
             </button>
@@ -66,7 +66,7 @@ const Layout = ({ children }) => {
         </header>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto p-6 bg-black">
           {children}
         </main>
       </div>

@@ -13,3 +13,9 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+/* 다크 모드 기본 배경 */
+.dark {
+  background-color: #000000;
+  color: #ffffff;
+}

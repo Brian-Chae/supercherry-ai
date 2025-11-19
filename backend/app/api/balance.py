@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 import logging
+from datetime import datetime
 from app.database import get_db
 from app.models.user import User
 from app.models.trading_account import TradingAccount
@@ -47,27 +48,30 @@ def get_balance(
                 detail=f"KIS API error: {error_msg}"
             )
         
-        # 결과를 Balance 모델로 변환하여 저장
+        # 결과를 BalanceResponse 모델로 변환
         balances = []
+        snapshot_time = datetime.now()
+
         if "output1" in result:
-            for item in result["output1"]:
+            for idx, item in enumerate(result["output1"]):
                 try:
-                    balance = Balance(
-                        user_id=current_user.id,
-                        trading_account_id=trading_account_id,
+                    # Pydantic 응답 모델 직접 생성
+                    balance = BalanceResponse(
+                        id=idx,  # 임시 ID (실시간 조회이므로 DB 저장 안 함)
                         symbol=item.get("pdno", ""),
                         quantity=int(item.get("hldg_qty", 0)) if item.get("hldg_qty") else 0,
                         average_price=float(item.get("pchs_avg_pric", 0)) if item.get("pchs_avg_pric") else 0.0,
                         current_price=float(item.get("prpr", 0)) if item.get("prpr") else None,
                         total_value=float(item.get("evlu_amt", 0)) if item.get("evlu_amt") else None,
                         profit_loss=float(item.get("evlu_pfls_amt", 0)) if item.get("evlu_pfls_amt") else None,
-                        profit_loss_rate=float(item.get("evlu_pfls_rt", 0)) if item.get("evlu_pfls_rt") else None
+                        profit_loss_rate=float(item.get("evlu_pfls_rt", 0)) if item.get("evlu_pfls_rt") else None,
+                        snapshot_at=snapshot_time
                     )
                     balances.append(balance)
                 except (ValueError, TypeError) as e:
                     logger.warning(f"Failed to parse balance item: {item}, error: {e}")
                     continue
-        
+
         return balances
         
     except HTTPException:

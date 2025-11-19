@@ -100,3 +100,4 @@ if __name__ == "__main__":
     success = update_app_secret(account_id, new_secret)
     sys.exit(0 if success else 1)
 
+

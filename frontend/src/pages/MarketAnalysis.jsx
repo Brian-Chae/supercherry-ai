@@ -77,14 +77,14 @@ const MarketAnalysis = () => {
   }, []); // 초기 로드만
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold mb-6">시장 분석</h1>
+    <div className="text-white">
+      <h1 className="text-2xl font-bold mb-6 text-white">시장 분석</h1>
 
       {/* 검색 폼 */}
-      <div className="bg-white rounded-lg shadow p-6 mb-6">
+      <div className="bg-black border border-gray-800 rounded-lg shadow p-6 mb-6">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-300 mb-1">
               종목 코드
             </label>
             <input
@@ -92,17 +92,17 @@ const MarketAnalysis = () => {
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
               placeholder={`예: ${ETFSymbols.KODEX_200}`}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md"
+              className="w-full px-3 py-2 border border-gray-700 rounded-md bg-black text-white placeholder-gray-500"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-300 mb-1">
               타임프레임
             </label>
             <select
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md"
+              className="w-full px-3 py-2 border border-gray-700 rounded-md bg-black text-white"
             >
               {timeframes.map((tf) => (
                 <option key={tf.value} value={tf.value}>
@@ -112,7 +112,7 @@ const MarketAnalysis = () => {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-300 mb-1">
               표시할 개수
             </label>
             <input
@@ -122,14 +122,14 @@ const MarketAnalysis = () => {
               placeholder="60"
               min="1"
               max="500"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md"
+              className="w-full px-3 py-2 border border-gray-700 rounded-md bg-black text-white placeholder-gray-500"
             />
           </div>
           <div className="flex items-end">
             <button
               onClick={handleAnalyze}
               disabled={loading}
-              className="w-full px-6 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed"
+              className="w-full px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-800 disabled:cursor-not-allowed"
             >
               {loading ? "분석 중..." : "분석 시작"}
             </button>
@@ -137,7 +137,7 @@ const MarketAnalysis = () => {
         </div>
 
         {error && (
-          <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm">
+          <div className="mt-4 p-3 bg-red-900 border border-red-700 rounded text-red-200 text-sm">
             {error}
           </div>
         )}
@@ -145,10 +145,10 @@ const MarketAnalysis = () => {
 
       {/* 결과 표시 */}
       {loading && (
-        <div className="bg-white rounded-lg shadow p-6 mb-6">
+        <div className="bg-black border border-gray-800 rounded-lg shadow p-6 mb-6">
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto"></div>
-            <p className="mt-4 text-gray-600">
+            <p className="mt-4 text-gray-300">
               시장 데이터를 분석하고 있습니다...
             </p>
           </div>
@@ -159,30 +159,30 @@ const MarketAnalysis = () => {
         <div className="space-y-6">
           {/* 캔들 개수 및 분석 정보 표시 */}
           {candles.length > 0 && snapshot && (
-            <div className="bg-blue-50 border border-blue-200 rounded p-3 text-sm text-blue-700 mb-4">
+            <div className="bg-black border border-gray-800 rounded p-3 text-sm text-blue-300 mb-4">
               <div className="flex items-center justify-between mb-3">
-                <div>
+                <div className="text-white">
                   표시 중인 캔들: <strong>{candles.length}개</strong>
                 </div>
               </div>
 
               {/* 통계 정보 */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-gray-600 mb-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-gray-400 mb-3">
                 <div>
                   지지선:{" "}
-                  <strong className="text-green-600">
+                  <strong className="text-green-400">
                     {(snapshot.support || []).length}개
                   </strong>
                 </div>
                 <div>
                   저항선:{" "}
-                  <strong className="text-red-600">
+                  <strong className="text-red-400">
                     {(snapshot.resistance || []).length}개
                   </strong>
                 </div>
                 <div>
                   Order Block:{" "}
-                  <strong className="text-green-600">
+                  <strong className="text-green-400">
                     {
                       (snapshot.order_blocks || []).filter(
                         (ob) => ob.type === "BULLISH"
@@ -190,7 +190,7 @@ const MarketAnalysis = () => {
                     }
                   </strong>{" "}
                   /{" "}
-                  <strong className="text-red-600">
+                  <strong className="text-red-400">
                     {
                       (snapshot.order_blocks || []).filter(
                         (ob) => ob.type === "BEARISH"
@@ -200,12 +200,12 @@ const MarketAnalysis = () => {
                 </div>
                 <div>
                   FVG:{" "}
-                  <strong className="text-purple-600">
+                  <strong className="text-purple-400">
                     {(snapshot.fvg_zones || []).length}개
                   </strong>
                   {(snapshot.fvg_zones || []).filter((fvg) => !fvg.filled)
                     .length > 0 && (
-                    <span className="text-purple-800">
+                    <span className="text-purple-300">
                       {" "}
                       (미채움:{" "}
                       {
@@ -219,19 +219,19 @@ const MarketAnalysis = () => {
               </div>
 
               {/* 표시 옵션 토글 */}
-              <div className="border-t border-blue-200 pt-3 mt-3">
-                <div className="text-xs font-semibold text-blue-800 mb-2">
+              <div className="border-t border-gray-800 pt-3 mt-3">
+                <div className="text-xs font-semibold text-blue-300 mb-2">
                   차트 표시 옵션
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   {/* 지지선 토글 */}
                   <label className="flex items-center justify-between cursor-pointer">
-                    <span className="text-xs text-gray-700">지지선</span>
+                    <span className="text-xs text-gray-300">지지선</span>
                     <button
                       type="button"
                       onClick={() => setShowSupport(!showSupport)}
                       className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                        showSupport ? "bg-green-500" : "bg-gray-300"
+                        showSupport ? "bg-green-500" : "bg-gray-700"
                       }`}
                     >
                       <span
@@ -244,12 +244,12 @@ const MarketAnalysis = () => {
 
                   {/* 저항선 토글 */}
                   <label className="flex items-center justify-between cursor-pointer">
-                    <span className="text-xs text-gray-700">저항선</span>
+                    <span className="text-xs text-gray-300">저항선</span>
                     <button
                       type="button"
                       onClick={() => setShowResistance(!showResistance)}
                       className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                        showResistance ? "bg-red-500" : "bg-gray-300"
+                        showResistance ? "bg-red-500" : "bg-gray-700"
                       }`}
                     >
                       <span
@@ -262,12 +262,12 @@ const MarketAnalysis = () => {
 
                   {/* Order Block 토글 */}
                   <label className="flex items-center justify-between cursor-pointer">
-                    <span className="text-xs text-gray-700">Order Block</span>
+                    <span className="text-xs text-gray-300">Order Block</span>
                     <button
                       type="button"
                       onClick={() => setShowOrderBlocks(!showOrderBlocks)}
                       className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                        showOrderBlocks ? "bg-blue-500" : "bg-gray-300"
+                        showOrderBlocks ? "bg-blue-500" : "bg-gray-700"
                       }`}
                     >
                       <span
@@ -280,12 +280,12 @@ const MarketAnalysis = () => {
 
                   {/* FVG 토글 */}
                   <label className="flex items-center justify-between cursor-pointer">
-                    <span className="text-xs text-gray-700">FVG</span>
+                    <span className="text-xs text-gray-300">FVG</span>
                     <button
                       type="button"
                       onClick={() => setShowFVG(!showFVG)}
                       className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                        showFVG ? "bg-purple-500" : "bg-gray-300"
+                        showFVG ? "bg-purple-500" : "bg-gray-700"
                       }`}
                     >
                       <span
@@ -323,8 +323,8 @@ const MarketAnalysis = () => {
       )}
 
       {!loading && !snapshot && !error && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <p className="text-gray-500 text-center py-8">
+        <div className="bg-black border border-gray-800 rounded-lg shadow p-6">
+          <p className="text-gray-400 text-center py-8">
             종목 코드를 입력하고 분석을 시작해주세요.
           </p>
         </div>
