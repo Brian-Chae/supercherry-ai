@@ -1,4 +1,5 @@
 """LLM 판단 API 엔드포인트"""
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional, Any, Dict
@@ -9,27 +10,21 @@ from app.models.symbol import Symbol
 from app.models.llm_decision import LLMDecision
 from app.api.dependencies import get_current_user
 from app.services.llm_reasoner import LLMReasoner
+
+logger = logging.getLogger(__name__)
 from app.schemas.llm import (
     LLMDecisionRequest,
     LLMDecisionResponse,
     LLMDecisionHistoryResponse,
     MarketAnalysisRequest,
-    MarketAnalysisResponse
+    MarketAnalysisResponse,
+    DailyAnalysisRequest,
+    ComprehensiveAnalysisRequest,
+    ComprehensiveAnalysisResponse
 )
 from app.constants import Timeframe
 from app.exceptions import NotFoundError
-
-
-def json_serialize_datetime(obj: Any) -> Any:
-    """datetime 객체를 JSON 직렬화 가능한 형식으로 변환"""
-    if isinstance(obj, datetime):
-        return obj.isoformat()
-    elif isinstance(obj, dict):
-        return {k: json_serialize_datetime(v) for k, v in obj.items()}
-    elif isinstance(obj, list):
-        return [json_serialize_datetime(item) for item in obj]
-    else:
-        return obj
+from app.utils.serialization import json_serialize_datetime
 
 router = APIRouter(prefix="/api/llm", tags=["llm"])
 
@@ -196,6 +191,11 @@ def get_decision_history(
             risk_reward_ratio=d.risk_reward_ratio,
             key_factors=d.key_factors or [],
             warnings=d.warnings or [],
+            analysis_type=d.analysis_type,
+            is_market_closed=d.is_market_closed,
+            date=d.date,
+            snapshot=d.snapshot if isinstance(d.snapshot, dict) else None,
+            playbooks_used=d.playbooks_used if isinstance(d.playbooks_used, dict) else None,
             created_at=d.created_at
         )
         for d in decisions
@@ -231,6 +231,152 @@ def get_decision_detail(
         risk_reward_ratio=decision.risk_reward_ratio,
         key_factors=decision.key_factors or [],
         warnings=decision.warnings or [],
+        analysis_type=decision.analysis_type,
+        is_market_closed=decision.is_market_closed,
+        date=decision.date,
+        snapshot=decision.snapshot if isinstance(decision.snapshot, dict) else None,
+        playbooks_used=decision.playbooks_used if isinstance(decision.playbooks_used, dict) else None,
         created_at=decision.created_at
     )
+
+
+@router.post("/daily-analysis", response_model=MarketAnalysisResponse)
+def generate_daily_analysis(
+    request: DailyAnalysisRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """일봉 기준 분석 생성 (수동)
+    
+    장중 실시간 가격 기반으로 일봉 분석을 생성하고 저장합니다.
+    장중이면 기존 분석을 업데이트하고, 장 마감 후면 새로 생성합니다.
+    """
+    # Symbol 조회
+    symbol_obj = db.query(Symbol).filter(Symbol.symbol == request.symbol).first()
+    if not symbol_obj:
+        raise NotFoundError("Symbol")
+    
+    try:
+        # LLM 분석 서비스 호출
+        reasoner = LLMReasoner(db)
+        result = reasoner.analyze_market(
+            symbol_obj.symbol,
+            "1d",  # 일봉 고정
+            limit=request.limit
+        )
+        
+        # 분석 결과 저장
+        decision = reasoner.save_daily_analysis(
+            user_id=current_user.id,
+            symbol_id=request.symbol,
+            analysis_result=result,
+            analysis_type="MANUAL"
+        )
+        
+        if decision:
+            logger.info(f"일일 분석 저장 완료: {request.symbol}, decision_id={decision.id}")
+        else:
+            logger.info(f"일일 분석 저장 건너뜀: {request.symbol} (장 마감 후 중복 방지)")
+        
+        return MarketAnalysisResponse(
+            symbol=request.symbol,
+            timeframe="1d",
+            snapshot=result["snapshot"],
+            playbooks=result["playbooks"],
+            analysis=result["analysis"]
+        )
+        
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to generate daily analysis: {str(e)}"
+        )
+
+
+@router.post("/comprehensive-analysis", response_model=ComprehensiveAnalysisResponse)
+def generate_comprehensive_analysis(
+    request: ComprehensiveAnalysisRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """종합 분석 생성 (두 ETF 비교)
+    
+    KODEX 200과 KODEX 인버스를 비교하여 종합 거래 전략을 제시합니다.
+    각 ETF의 권장 보유 비율을 포함합니다.
+    """
+    # Symbol 조회
+    symbol1_obj = db.query(Symbol).filter(Symbol.symbol == request.symbol1).first()
+    symbol2_obj = db.query(Symbol).filter(Symbol.symbol == request.symbol2).first()
+    
+    if not symbol1_obj:
+        raise NotFoundError(f"Symbol {request.symbol1}")
+    if not symbol2_obj:
+        raise NotFoundError(f"Symbol {request.symbol2}")
+    
+    try:
+        # 종합 분석 서비스 호출
+        reasoner = LLMReasoner(db)
+        result = reasoner.generate_comprehensive_analysis(
+            symbol1=request.symbol1,
+            symbol2=request.symbol2,
+            limit=request.limit
+        )
+        
+        # 종합 분석 결과 저장
+        # 종합 분석은 특별한 symbol_id로 저장 (두 ETF를 비교한 결과)
+        comprehensive_result = {
+            "snapshot": {
+                "symbol": f"{request.symbol1}+{request.symbol2}",
+                "timeframe": "1d",
+                "price": None,  # 종합 분석은 단일 가격이 없음
+                "snapshot1": result["snapshot1"],  # snapshot 필드에도 저장 (백업)
+                "snapshot2": result["snapshot2"],  # snapshot 필드에도 저장 (백업)
+            },
+            "analysis": {
+                "comprehensive_analysis": result["comprehensive_analysis"],
+                "snapshot1": result["snapshot1"],
+                "snapshot2": result["snapshot2"],
+                "analysis1": result["analysis1"],
+                "analysis2": result["analysis2"]
+            },
+            "playbooks": []
+        }
+        
+        # 종합 분석 저장 (symbol_id는 두 심볼을 조합한 값 사용)
+        comprehensive_symbol = f"{request.symbol1}+{request.symbol2}"
+        decision = reasoner.save_daily_analysis(
+            user_id=current_user.id,
+            symbol_id=comprehensive_symbol,
+            analysis_result=comprehensive_result,
+            analysis_type="COMPREHENSIVE"
+        )
+        
+        if decision:
+            logger.info(f"종합 분석 저장 완료: {comprehensive_symbol}, decision_id={decision.id}")
+        
+        return ComprehensiveAnalysisResponse(
+            symbol1=request.symbol1,
+            symbol2=request.symbol2,
+            snapshot1=result["snapshot1"],
+            snapshot2=result["snapshot2"],
+            analysis1=result["analysis1"],
+            analysis2=result["analysis2"],
+            comprehensive_analysis=result["comprehensive_analysis"]
+        )
+        
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e)
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to generate comprehensive analysis: {str(e)}"
+        )
 
