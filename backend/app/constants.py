@@ -191,3 +191,15 @@ class Limits:
     # 캔들 조회 관련
     DEFAULT_CANDLE_LIMIT = 1000
     MAX_CANDLE_LIMIT = 10000
+
+
+# ETF 심볼 상수
+class ETFSymbols:
+    """ETF 심볼 코드 상수"""
+    KODEX_200 = "069500"  # KODEX 200
+    KODEX_INVERSE = "114800"  # KODEX 200 인버스
+
+
+# 장 마감 시간 상수
+MARKET_CLOSE_HOUR = 15  # 장 마감 시간 (시)
+MARKET_CLOSE_MINUTE = 30  # 장 마감 시간 (분)
