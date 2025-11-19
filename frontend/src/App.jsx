@@ -1,4 +1,5 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
@@ -15,7 +16,21 @@ import MarketAnalysis from './pages/MarketAnalysis';
 import DecisionHistory from './pages/DecisionHistory';
 
 const AppRoutes = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
+  const navigate = useNavigate();
+
+  // auth:logout 이벤트 리스너 등록
+  useEffect(() => {
+    const handleLogout = () => {
+      logout();
+      navigate('/login');
+    };
+    
+    window.addEventListener('auth:logout', handleLogout);
+    return () => {
+      window.removeEventListener('auth:logout', handleLogout);
+    };
+  }, [logout, navigate]);
 
   if (loading) {
     return <div className="flex items-center justify-center min-h-screen">Loading...</div>;
